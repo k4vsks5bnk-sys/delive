@@ -70,27 +70,13 @@ function getCycleForDate(refDate) {
   };
 }
 
-// Rumus HRD: Pembagi 25 (Rp 140.000/hari), hari Sabtu dalam rentang absensi ikut dihitung
-function calculateProrataHRD(items) {
+// Perhitungan gaji murni hari hadir (Senin-Jumat, Sabtu & Minggu tidak dihitung)
+function calculateProrataWorkdays(items) {
   if (!items || items.length === 0) return 0;
-  const dailyRate = settings.baseSalary / 25;
   const hadirCount = items.filter((i) => i.status === "Hadir" || i.status === "WFH").length;
-
-  // Hitung hari Sabtu yang berada di antara tanggal absensi pertama & terakhir di periode ini
-  const dates = items.map((i) => i.date).sort();
-  const [sy, sm, sd] = dates[0].split("-").map(Number);
-  const [ey, em, ed] = dates[dates.length - 1].split("-").map(Number);
-  const cursor = new Date(sy, sm - 1, sd);
-  const end = new Date(ey, em - 1, ed);
-
-  let saturdaysInRange = 0;
-  while (cursor <= end) {
-    if (cursor.getDay() === 6) saturdaysInRange++;
-    cursor.setDate(cursor.getDate() + 1);
-  }
-
-  const payableDays = hadirCount + saturdaysInRange;
-  return Math.min(settings.baseSalary, payableDays * dailyRate);
+  // Rate harian Rp 160.000/hari untuk gaji pokok Rp 3.500.000 (atau proporsional jika gaji pokok diubah)
+  const dailyRate = Math.round(settings.baseSalary / 22 / 1000) * 1000;
+  return Math.min(settings.baseSalary, hadirCount * dailyRate);
 }
 
 function getCurrentCycleInfo() {
@@ -273,7 +259,7 @@ function renderAttendance() {
   const totalAllHadir = attendanceData.filter((r) => r.status === "Hadir" || r.status === "WFH").length;
   const totalLate = cycleRecords.reduce((sum, r) => sum + (r.late_minutes || 0), 0);
 
-  const proratedEarned = calculateProrataHRD(cycleRecords);
+  const proratedEarned = calculateProrataWorkdays(cycleRecords);
 
   const hadirEl = document.getElementById("stat-hadir");
   if (hadirEl.previousElementSibling) {
@@ -312,7 +298,7 @@ function renderAttendance() {
     const isCurrent = group.info.key === activeCycle.key;
     const pHadir = group.items.filter((i) => i.status === "Hadir" || i.status === "WFH").length;
     const pIzin = group.items.filter((i) => i.status !== "Hadir" && i.status !== "WFH").length;
-    const pSalary = calculateProrataHRD(group.items);
+    const pSalary = calculateProrataWorkdays(group.items);
 
     return `
       <div class="bg-slate-900/60 border ${isCurrent ? "border-emerald-500/30" : "border-slate-800"} rounded-2xl p-3 space-y-2 mb-3">
