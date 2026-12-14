@@ -1,10 +1,8 @@
 // ==========================================
 // ISI KREDENSIAL SUPABASE KAMU DI SINI
 // ==========================================
-const SUPABASE_URL = "https://GANTI-DENGAN-PROJECT-ID.supabase.co";
-const SUPABASE_ANON_KEY = "GANTI-DENGAN-ANON-PUBLIC-KEY";
-
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const SUPABASE_URL = "https://izswewzehvfafiahuyzo.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_eYdGqkN36VhhOe4UFCtQxw_L54jXmGi";
 
 // State lokal & pengaturan default
 let currentUser = null;
