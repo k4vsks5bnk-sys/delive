@@ -11,6 +11,7 @@ let currentUser = null;
 let attendanceData = [];
 let transactionData = [];
 let isEditingChips = false;
+let isPrivacyMode = JSON.parse(localStorage.getItem("dailyhub_privacy_v1")) || false;
 
 let settings = JSON.parse(localStorage.getItem("dailyhub_settings_v2")) || {
   startTime: "09:00",
@@ -28,14 +29,20 @@ const DEFAULT_QUICK_CHIPS = [
 
 let quickChips = JSON.parse(localStorage.getItem("dailyhub_quick_chips_v1")) || DEFAULT_QUICK_CHIPS;
 
-// Format Rupiah & Tanggal
-const formatRp = (num) => "Rp " + Math.round(Number(num || 0)).toLocaleString("id-ID");
+// Format Rupiah & Tanggal (Mendukung Mode Privasi)
+const formatRp = (num) => {
+  if (isPrivacyMode) return "Rp ••••••";
+  return "Rp " + Math.round(Number(num || 0)).toLocaleString("id-ID");
+};
+
 const formatShortRp = (num) => {
+  if (isPrivacyMode) return "•••";
   const n = Number(num || 0);
   if (n >= 1000000) return (n / 1000000).toFixed(n % 1000000 === 0 ? 0 : 1) + "jt";
   if (n >= 1000) return Math.round(n / 1000) + "rb";
   return n.toString();
 };
+
 const toISODate = (d) => {
   const offset = d.getTimezoneOffset() * 60000;
   return new Date(d - offset).toISOString().split("T")[0];
@@ -116,10 +123,67 @@ function getCurrentCycleInfo() {
 }
 
 // ==========================================
+// 0. MODE PRIVASI (SENSOR NOMINAL)
+// ==========================================
+function setupPrivacyToggle() {
+  const logoutBtn = document.getElementById("logout-btn");
+  if (!logoutBtn || document.getElementById("privacy-toggle-btn")) return;
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "flex items-center gap-2";
+  logoutBtn.parentNode.insertBefore(wrapper, logoutBtn);
+
+  const eyeBtn = document.createElement("button");
+  eyeBtn.id = "privacy-toggle-btn";
+  eyeBtn.type = "button";
+  eyeBtn.title = "Sembunyikan / Tampilkan Nominal";
+
+  wrapper.appendChild(eyeBtn);
+  wrapper.appendChild(logoutBtn);
+
+  updatePrivacyButtonUI();
+
+  eyeBtn.addEventListener("click", () => {
+    isPrivacyMode = !isPrivacyMode;
+    localStorage.setItem("dailyhub_privacy_v1", JSON.stringify(isPrivacyMode));
+    updatePrivacyButtonUI();
+    renderAttendance();
+    renderTransactions();
+    renderQuickExpenseChips();
+  });
+}
+
+function updatePrivacyButtonUI() {
+  const eyeBtn = document.getElementById("privacy-toggle-btn");
+  if (!eyeBtn) return;
+
+  if (isPrivacyMode) {
+    eyeBtn.className = "p-1.5 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 transition active:scale-95";
+    eyeBtn.innerHTML = `
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+        <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
+        <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
+        <line x1="2" x2="22" y1="2" y2="22"/>
+      </svg>
+    `;
+  } else {
+    eyeBtn.className = "p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 transition active:scale-95";
+    eyeBtn.innerHTML = `
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+        <circle cx="12" cy="12" r="3"/>
+      </svg>
+    `;
+  }
+}
+
+// ==========================================
 // 1. INISIALISASI & AUTENTIKASI
 // ==========================================
 async function init() {
   startLiveClock();
+  setupPrivacyToggle();
   loadSettingsUI();
   renderQuickExpenseChips();
 
