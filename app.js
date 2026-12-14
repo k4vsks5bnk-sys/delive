@@ -28,15 +28,20 @@ const formatTimeShort = (isoStr) => {
   if (!isoStr) return "--:--";
   return new Date(isoStr).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
 };
+const formatReadableDate = (isoDate) => {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("id-ID", {
+    weekday: "short", day: "numeric", month: "short", year: "numeric"
+  });
+};
 
-// Menghitung rentang periode cut-off (tgl 21 s/d tgl 20 bulan berikutnya) & hari kerja Senin-Jumat
-function getCycleInfo() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const date = now.getDate();
+// Menghitung rentang periode cut-off untuk tanggal tertentu (tgl 21 s/d tgl 20)
+function getCycleForDate(refDate) {
+  const year = refDate.getFullYear();
+  const month = refDate.getMonth();
+  const date = refDate.getDate();
 
-  let start, end, nextPayday;
+  let start, end;
   if (date >= settings.cutoffDay) {
     start = new Date(year, month, settings.cutoffDay);
     end = new Date(year, month + 1, settings.cutoffDay - 1);
@@ -45,13 +50,6 @@ function getCycleInfo() {
     end = new Date(year, month, settings.cutoffDay - 1);
   }
 
-  if (date <= settings.payday) {
-    nextPayday = new Date(year, month, settings.payday);
-  } else {
-    nextPayday = new Date(year, month + 1, settings.payday);
-  }
-
-  // Hitung total hari kerja (Senin - Jumat) dalam siklus cut-off
   let totalWorkdays = 0;
   const cursor = new Date(start);
   while (cursor <= end) {
@@ -60,12 +58,33 @@ function getCycleInfo() {
     cursor.setDate(cursor.getDate() + 1);
   }
 
+  const startLabel = start.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+  const endLabel = end.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+
+  return {
+    key: toISODate(start),
+    title: `Periode ${startLabel} – ${endLabel}`,
+    startISO: toISODate(start),
+    endISO: toISODate(end),
+    totalWorkdays
+  };
+}
+
+function getCurrentCycleInfo() {
+  const now = new Date();
+  const cycle = getCycleForDate(now);
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const date = now.getDate();
+
+  const nextPayday = date <= settings.payday
+    ? new Date(year, month, settings.payday)
+    : new Date(year, month + 1, settings.payday);
+
   const daysToPayday = Math.max(1, Math.ceil((nextPayday - new Date(year, month, date)) / 86400000) + 1);
 
   return {
-    startISO: toISODate(start),
-    endISO: toISODate(end),
-    totalWorkdays,
+    ...cycle,
     daysToPayday,
     paydayLabel: nextPayday.toLocaleDateString("id-ID", { day: "numeric", month: "short" })
   };
@@ -170,14 +189,14 @@ async function refreshAllData() {
 }
 
 // ==========================================
-// 3. FITUR ABSENSI & PRORATA GAJI
+// 3. FITUR ABSENSI & PENGELOMPOKAN PERIODE 21
 // ==========================================
 async function loadAttendance() {
   const { data, error } = await db
     .from("attendance")
     .select("*")
     .order("date", { ascending: false })
-    .limit(45);
+    .limit(365);
 
   if (error) return console.error(error);
   attendanceData = data || [];
@@ -206,7 +225,7 @@ function renderAttendance() {
     btnOut.disabled = true;
     badge.textContent = "Belum Absen";
     badge.className = "text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300";
-    detail.textContent = `Jam kerja: ${settings.startTime} - 17:00`;
+    detail.textContent = `Batas telat: ${settings.startTime} • Pulang: 17:00`;
   } else if (todayRecord.status !== "Hadir") {
     btnIn.disabled = true;
     btnOut.disabled = true;
@@ -224,41 +243,94 @@ function renderAttendance() {
     detail.textContent = `Masuk: ${formatTimeShort(todayRecord.clock_in)} • Pulang: ${formatTimeShort(todayRecord.clock_out)}`;
   }
 
-  // Hitung statistik siklus cut-off (tgl 21 - 20) & prorata gaji
-  const cycle = getCycleInfo();
-  const cycleRecords = attendanceData.filter((r) => r.date >= cycle.startISO && r.date <= cycle.endISO);
-  const hadirCount = cycleRecords.filter((r) => r.status === "Hadir" || r.status === "WFH").length;
+  // Hitung statistik siklus aktif (tgl 21 - 20) & total keseluruhan
+  const activeCycle = getCurrentCycleInfo();
+  const cycleRecords = attendanceData.filter((r) => r.date >= activeCycle.startISO && r.date <= activeCycle.endISO);
+  const hadirCycle = cycleRecords.filter((r) => r.status === "Hadir" || r.status === "WFH").length;
+  const totalAllHadir = attendanceData.filter((r) => r.status === "Hadir" || r.status === "WFH").length;
   const totalLate = cycleRecords.reduce((sum, r) => sum + (r.late_minutes || 0), 0);
 
-  const dailyRate = cycle.totalWorkdays > 0 ? settings.baseSalary / cycle.totalWorkdays : 0;
-  const proratedEarned = Math.min(settings.baseSalary, hadirCount * dailyRate);
+  const dailyRate = activeCycle.totalWorkdays > 0 ? settings.baseSalary / activeCycle.totalWorkdays : 0;
+  const proratedEarned = Math.min(settings.baseSalary, hadirCycle * dailyRate);
 
-  document.getElementById("stat-hadir").textContent = `${hadirCount}/${cycle.totalWorkdays} hr`;
+  const hadirEl = document.getElementById("stat-hadir");
+  if (hadirEl.previousElementSibling) {
+    hadirEl.previousElementSibling.textContent = "Hadir Periode Ini";
+  }
+  hadirEl.innerHTML = `${hadirCycle}/${activeCycle.totalWorkdays} hr <span class="block text-[10px] font-normal text-slate-400">Total: ${totalAllHadir} hr</span>`;
+
   document.getElementById("stat-telat").textContent = `${totalLate} mnt`;
 
-  // Ubah label & nilai kartu ketiga menjadi Prorata Gaji
   const tunjanganEl = document.getElementById("stat-tunjangan");
   if (tunjanganEl.previousElementSibling) {
-    tunjanganEl.previousElementSibling.textContent = `Prorata (${cycle.paydayLabel})`;
+    tunjanganEl.previousElementSibling.textContent = `Prorata (${activeCycle.paydayLabel})`;
   }
   tunjanganEl.textContent = formatRp(proratedEarned);
 
-  // Render daftar riwayat
+  // Kelompokkan riwayat berdasarkan periode cut-off tanggal 21
   const listEl = document.getElementById("att-list");
-  listEl.innerHTML = attendanceData.length === 0
-    ? `<p class="text-xs text-slate-500 text-center py-4">Belum ada data absensi.</p>`
-    : attendanceData.map((r) => `
-      <div class="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
-        <div>
-          <p class="font-semibold text-slate-200">${r.date} <span class="ml-1 text-[11px] text-slate-400">(${r.status})</span></p>
-          <p class="text-slate-400 mt-0.5">
-            ${r.status === "Hadir" ? `In: ${formatTimeShort(r.clock_in)} • Out: ${formatTimeShort(r.clock_out)}` : (r.note || "Catatan status harian")}
-            ${r.late_minutes > 0 ? `<span class="text-rose-400 ml-1">• Telat ${r.late_minutes}m</span>` : ""}
-          </p>
+  if (attendanceData.length === 0) {
+    listEl.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">Belum ada data absensi.</p>`;
+    return;
+  }
+
+  const grouped = {};
+  attendanceData.forEach((r) => {
+    const [y, m, d] = r.date.split("-").map(Number);
+    const info = getCycleForDate(new Date(y, m - 1, d));
+    if (!grouped[info.key]) {
+      grouped[info.key] = { info, items: [] };
+    }
+    grouped[info.key].items.push(r);
+  });
+
+  const sortedPeriods = Object.values(grouped).sort((a, b) => b.info.key.localeCompare(a.info.key));
+
+  listEl.innerHTML = sortedPeriods.map((group) => {
+    const isCurrent = group.info.key === activeCycle.key;
+    const pHadir = group.items.filter((i) => i.status === "Hadir" || i.status === "WFH").length;
+    const pIzin = group.items.filter((i) => i.status !== "Hadir" && i.status !== "WFH").length;
+    const pSalary = group.info.totalWorkdays > 0
+      ? Math.min(settings.baseSalary, pHadir * (settings.baseSalary / group.info.totalWorkdays))
+      : 0;
+
+    return `
+      <div class="bg-slate-900/60 border ${isCurrent ? "border-emerald-500/30" : "border-slate-800"} rounded-2xl p-3 space-y-2 mb-3">
+        <div class="flex items-center justify-between pb-2 border-b border-slate-800/80">
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold text-slate-100">${group.info.title}</span>
+              ${isCurrent ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">Aktif</span>` : ""}
+            </div>
+            <p class="text-[11px] text-slate-400 mt-0.5">
+              ${pHadir} Hadir${pIzin > 0 ? ` • ${pIzin} Izin` : ""} (dari ${group.info.totalWorkdays} hr kerja)
+            </p>
+          </div>
+          <span class="text-xs font-semibold text-emerald-400">${formatRp(pSalary)}</span>
         </div>
-        <button onclick="deleteAttendance('${r.id}')" class="text-slate-500 hover:text-rose-400 px-2 py-1">Hapus</button>
+
+        <div class="space-y-1.5">
+          ${group.items.map((r) => `
+            <div class="bg-slate-950/80 border border-slate-800/70 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
+              <div>
+                <p class="font-medium text-slate-200">
+                  ${formatReadableDate(r.date)}
+                  <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded ${r.status === "Hadir" ? "bg-emerald-500/10 text-emerald-400" : "bg-sky-500/10 text-sky-400"}">
+                    ${r.status}
+                  </span>
+                </p>
+                <p class="text-[11px] text-slate-400 mt-0.5">
+                  ${r.status === "Hadir" ? `In: ${formatTimeShort(r.clock_in)} • Out: ${formatTimeShort(r.clock_out)}` : (r.note || "Izin")}
+                  ${r.late_minutes > 0 ? `<span class="text-rose-400 ml-1">• Telat ${r.late_minutes}m</span>` : ""}
+                </p>
+              </div>
+              <button onclick="deleteAttendance('${r.id}')" class="text-slate-500 hover:text-rose-400 px-2 py-1">Hapus</button>
+            </div>
+          `).join("")}
+        </div>
       </div>
-    `).join("");
+    `;
+  }).join("");
 }
 
 document.getElementById("btn-clock-in").addEventListener("click", async () => {
@@ -320,7 +392,7 @@ window.deleteAttendance = async (id) => {
 // 4. FITUR KEUANGAN HARIAN
 // ==========================================
 async function loadTransactions() {
-  const cycle = getCycleInfo();
+  const cycle = getCurrentCycleInfo();
   const { data, error } = await db
     .from("transactions")
     .select("*")
@@ -333,7 +405,7 @@ async function loadTransactions() {
 }
 
 function renderTransactions() {
-  const cycle = getCycleInfo();
+  const cycle = getCurrentCycleInfo();
   const income = transactionData
     .filter((t) => t.type === "income")
     .reduce((sum, t) => sum + Number(t.amount), 0);
@@ -342,7 +414,6 @@ function renderTransactions() {
     .reduce((sum, t) => sum + Number(t.amount), 0);
   const balance = income - expense;
 
-  // Hitung batas aman jajan per hari menuju tanggal gajian (tgl 25)
   const safeDaily = balance > 0 ? Math.floor(balance / cycle.daysToPayday) : 0;
 
   document.getElementById("fin-balance").textContent = formatRp(balance);
@@ -357,7 +428,7 @@ function renderTransactions() {
       <div class="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
         <div>
           <p class="font-semibold text-slate-200">${t.category} ${t.note ? `• <span class="font-normal text-slate-400">${t.note}</span>` : ""}</p>
-          <p class="text-[11px] text-slate-500 mt-0.5">${t.date}</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">${formatReadableDate(t.date)}</p>
         </div>
         <div class="flex items-center gap-3">
           <span class="font-semibold ${t.type === "income" ? "text-emerald-400" : "text-rose-400"}">
