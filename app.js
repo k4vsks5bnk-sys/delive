@@ -1,8 +1,10 @@
 // ==========================================
-// ISI KREDENSIAL SUPABASE KAMU DI SINI
+// KREDENSIAL SUPABASE
 // ==========================================
 const SUPABASE_URL = "https://izswewzehvfafiahuyzo.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_eYdGqkN36VhhOe4UFCtQxw_L54jXmGi";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 // State lokal & pengaturan default
 let currentUser = null;
@@ -70,13 +72,18 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   btn.textContent = "Memproses...";
   btn.disabled = true;
 
-  const { error } = await db.auth.signInWithPassword({ email, password });
-  btn.textContent = "Masuk";
-  btn.disabled = false;
-
-  if (error) {
-    errEl.textContent = "Login gagal: " + error.message;
+  try {
+    const { error } = await db.auth.signInWithPassword({ email, password });
+    if (error) {
+      errEl.textContent = "Login gagal: " + error.message;
+      errEl.classList.remove("hidden");
+    }
+  } catch (err) {
+    errEl.textContent = "Error koneksi: " + err.message;
     errEl.classList.remove("hidden");
+  } finally {
+    btn.textContent = "Masuk";
+    btn.disabled = false;
   }
 });
 
