@@ -88,6 +88,7 @@ function getCycleForDate(refDate) {
   return {
     key: toISODate(start),
     title: `Periode ${startLabel} – ${endLabel}`,
+    startLabel,
     startISO: toISODate(start),
     endISO: toISODate(end),
     totalWorkdays
@@ -476,7 +477,7 @@ window.deleteAttendance = async (id) => {
 };
 
 // ==========================================
-// 4. FITUR KEUANGAN HARIAN & CHIP 1-TAP JAJAN
+// 4. FITUR KEUANGAN HARIAN, SPARKLINE & CHIP 1-TAP
 // ==========================================
 function saveQuickChips() {
   localStorage.setItem("dailyhub_quick_chips_v1", JSON.stringify(quickChips));
@@ -597,6 +598,98 @@ async function triggerQuickExpense(chipId, btnEl) {
   }
 }
 
+function renderBalanceSparkline(cycle) {
+  const balanceEl = document.getElementById("fin-balance");
+  if (!balanceEl) return;
+
+  const cardEl = balanceEl.closest(".bg-slate-900") || balanceEl.parentElement;
+  let sparkWrapper = document.getElementById("fin-sparkline-box");
+  if (!sparkWrapper) {
+    sparkWrapper = document.createElement("div");
+    sparkWrapper.id = "fin-sparkline-box";
+    sparkWrapper.className = "mt-3 pt-2.5 border-t border-slate-800/80";
+    cardEl.appendChild(sparkWrapper);
+  }
+
+  if (isPrivacyMode) {
+    sparkWrapper.innerHTML = `
+      <div class="flex items-center justify-between text-[10px] text-slate-500 mb-1">
+        <span>Kurva Saldo (${cycle.startLabel} – Hari Ini)</span>
+        <span>Disembunyikan</span>
+      </div>
+      <svg viewBox="0 0 280 38" class="w-full h-9 overflow-visible">
+        <line x1="0" y1="19" x2="280" y2="19" stroke="#334155" stroke-width="1.5" stroke-dasharray="4 4" />
+      </svg>
+    `;
+    return;
+  }
+
+  const todayISO = getTodayISO();
+  const dailyNet = {};
+  transactionData.forEach((t) => {
+    const val = t.type === "income" ? Number(t.amount) : -Number(t.amount);
+    dailyNet[t.date] = (dailyNet[t.date] || 0) + val;
+  });
+
+  const points = [];
+  const [sy, sm, sd] = cycle.startISO.split("-").map(Number);
+  const [ty, tm, td] = todayISO.split("-").map(Number);
+  const cursor = new Date(sy, sm - 1, sd);
+  const end = new Date(ty, tm - 1, td);
+
+  let running = 0;
+  while (cursor <= end) {
+    const iso = toISODate(cursor);
+    running += dailyNet[iso] || 0;
+    points.push({ date: iso, value: running });
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  if (points.length < 2) {
+    sparkWrapper.innerHTML = `<p class="text-[10px] text-slate-500">Kurva saldo akan muncul seiring transaksi harian berjalan.</p>`;
+    return;
+  }
+
+  const values = points.map((p) => p.value);
+  const minVal = Math.min(...values);
+  const maxVal = Math.max(...values);
+  const range = maxVal - minVal || 1;
+
+  const W = 280;
+  const H = 40;
+  const padY = 5;
+
+  const coords = points.map((p, idx) => {
+    const x = (idx / (points.length - 1)) * W;
+    const y = padY + (1 - (p.value - minVal) / range) * (H - padY * 2);
+    return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
+  });
+
+  const linePath = coords.map((c, i) => `${i === 0 ? "M" : "L"} ${c.x} ${c.y}`).join(" ");
+  const areaPath = `${linePath} L ${W} ${H} L 0 ${H} Z`;
+  const lastCoord = coords[coords.length - 1];
+  const latestBalance = values[values.length - 1];
+  const strokeColor = latestBalance >= 0 ? "#10b981" : "#f43f5e";
+
+  sparkWrapper.innerHTML = `
+    <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+      <span>Kurva Saldo (${cycle.startLabel} – Hari Ini)</span>
+      <span class="text-slate-500">Puncak: ${formatShortRp(maxVal)}</span>
+    </div>
+    <svg viewBox="0 0 ${W} ${H}" class="w-full h-10 overflow-visible">
+      <defs>
+        <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.28" />
+          <stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.0" />
+        </linearGradient>
+      </defs>
+      <path d="${areaPath}" fill="url(#sparkGrad)" />
+      <path d="${linePath}" fill="none" stroke="${strokeColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      <circle cx="${lastCoord.x}" cy="${lastCoord.y}" r="3.5" fill="${strokeColor}" stroke="#020617" stroke-width="1.5" />
+    </svg>
+  `;
+}
+
 async function loadTransactions() {
   const cycle = getCurrentCycleInfo();
   const { data, error } = await db
@@ -626,6 +719,8 @@ function renderTransactions() {
   document.getElementById("fin-income").textContent = `+ ${formatRp(income)}`;
   document.getElementById("fin-expense").textContent = `- ${formatRp(expense)}`;
   document.getElementById("fin-safe-daily").textContent = `${formatRp(safeDaily)} / hr (gajian ${cycle.paydayLabel})`;
+
+  renderBalanceSparkline(cycle);
 
   const listEl = document.getElementById("tx-list");
   listEl.innerHTML = transactionData.length === 0
