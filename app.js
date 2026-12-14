@@ -10,6 +10,8 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 let currentUser = null;
 let attendanceData = [];
 let transactionData = [];
+let isEditingChips = false;
+
 let settings = JSON.parse(localStorage.getItem("dailyhub_settings_v2")) || {
   startTime: "09:00",
   baseSalary: 3500000,
@@ -17,8 +19,23 @@ let settings = JSON.parse(localStorage.getItem("dailyhub_settings_v2")) || {
   payday: 25
 };
 
+const DEFAULT_QUICK_CHIPS = [
+  { id: "c1", label: "🍱 Makan", category: "Makan", amount: 20000, note: "Makan" },
+  { id: "c2", label: "☕ Kopi", category: "Jajan", amount: 18000, note: "Kopi" },
+  { id: "c3", label: "⛽ Bensin", category: "Transport", amount: 25000, note: "Bensin" },
+  { id: "c4", label: "🅿️ Parkir", category: "Transport", amount: 2000, note: "Parkir" }
+];
+
+let quickChips = JSON.parse(localStorage.getItem("dailyhub_quick_chips_v1")) || DEFAULT_QUICK_CHIPS;
+
 // Format Rupiah & Tanggal
 const formatRp = (num) => "Rp " + Math.round(Number(num || 0)).toLocaleString("id-ID");
+const formatShortRp = (num) => {
+  const n = Number(num || 0);
+  if (n >= 1000000) return (n / 1000000).toFixed(n % 1000000 === 0 ? 0 : 1) + "jt";
+  if (n >= 1000) return Math.round(n / 1000) + "rb";
+  return n.toString();
+};
 const toISODate = (d) => {
   const offset = d.getTimezoneOffset() * 60000;
   return new Date(d - offset).toISOString().split("T")[0];
@@ -104,6 +121,7 @@ function getCurrentCycleInfo() {
 async function init() {
   startLiveClock();
   loadSettingsUI();
+  renderQuickExpenseChips();
 
   const { data: { session } } = await db.auth.getSession();
   handleSession(session);
@@ -394,8 +412,127 @@ window.deleteAttendance = async (id) => {
 };
 
 // ==========================================
-// 4. FITUR KEUANGAN HARIAN
+// 4. FITUR KEUANGAN HARIAN & CHIP 1-TAP JAJAN
 // ==========================================
+function saveQuickChips() {
+  localStorage.setItem("dailyhub_quick_chips_v1", JSON.stringify(quickChips));
+}
+
+function renderQuickExpenseChips() {
+  const txForm = document.getElementById("tx-form");
+  if (!txForm) return;
+
+  let container = document.getElementById("quick-chips-container");
+  if (!container) {
+    container = document.createElement("div");
+    container.id = "quick-chips-container";
+    container.className = "bg-slate-900 border border-slate-800 rounded-2xl p-3.5 mb-3 space-y-2.5";
+    txForm.parentNode.insertBefore(container, txForm);
+  }
+
+  container.innerHTML = `
+    <div class="flex items-center justify-between">
+      <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">⚡ 1-Tap Jajan Instan</span>
+      <button type="button" id="toggle-edit-chips" class="text-[11px] font-medium text-emerald-400 hover:underline">
+        ${isEditingChips ? "Selesai" : "+ Atur Chip"}
+      </button>
+    </div>
+
+    <div class="flex flex-wrap gap-2">
+      ${quickChips.map((chip) => `
+        <div class="relative inline-flex items-center">
+          <button type="button" data-chip-id="${chip.id}"
+            class="quick-chip-btn bg-slate-950 hover:bg-slate-800 active:scale-95 transition border border-slate-700/80 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 flex items-center gap-1.5">
+            <span>${chip.label}</span>
+            <span class="text-rose-400 font-semibold">${formatShortRp(chip.amount)}</span>
+          </button>
+          ${isEditingChips ? `
+            <button type="button" onclick="removeQuickChip('${chip.id}')"
+              class="ml-1 bg-rose-500/20 text-rose-400 rounded-lg px-1.5 py-1 text-[11px] font-bold">×</button>
+          ` : ""}
+        </div>
+      `).join("")}
+    </div>
+
+    ${isEditingChips ? `
+      <form id="add-chip-form" class="pt-2 border-t border-slate-800 grid grid-cols-12 gap-2 text-xs">
+        <input type="text" id="new-chip-label" placeholder="Nama (mis. ☕ Kopi)" required
+          class="col-span-5 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 outline-none" />
+        <input type="number" id="new-chip-amount" placeholder="Nominal" required min="500"
+          class="col-span-4 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 outline-none" />
+        <button type="submit"
+          class="col-span-3 bg-emerald-500 text-slate-950 font-semibold rounded-lg py-1.5">Tambah</button>
+      </form>
+    ` : ""}
+  `;
+
+  document.getElementById("toggle-edit-chips").addEventListener("click", () => {
+    isEditingChips = !isEditingChips;
+    renderQuickExpenseChips();
+  });
+
+  document.querySelectorAll(".quick-chip-btn").forEach((btn) => {
+    btn.addEventListener("click", () => triggerQuickExpense(btn.dataset.chipId, btn));
+  });
+
+  const addForm = document.getElementById("add-chip-form");
+  if (addForm) {
+    addForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const label = document.getElementById("new-chip-label").value.trim();
+      const amount = Number(document.getElementById("new-chip-amount").value);
+      if (!label || !amount) return;
+
+      quickChips.push({
+        id: "c_" + Date.now(),
+        label,
+        category: "Jajan",
+        amount,
+        note: label.replace(/^[^\w\s]+/, "").trim() || label
+      });
+      saveQuickChips();
+      renderQuickExpenseChips();
+    });
+  }
+}
+
+window.removeQuickChip = (id) => {
+  quickChips = quickChips.filter((c) => c.id !== id);
+  saveQuickChips();
+  renderQuickExpenseChips();
+};
+
+async function triggerQuickExpense(chipId, btnEl) {
+  if (!currentUser) return;
+  const chip = quickChips.find((c) => c.id === chipId);
+  if (!chip) return;
+
+  const originalHTML = btnEl.innerHTML;
+  btnEl.disabled = true;
+  btnEl.innerHTML = `<span class="text-emerald-400 font-semibold">✓ Tercatat!</span>`;
+
+  const { error } = await db.from("transactions").insert({
+    user_id: currentUser.id,
+    type: "expense",
+    category: chip.category || "Jajan",
+    amount: chip.amount,
+    note: chip.note || chip.label,
+    date: getTodayISO()
+  });
+
+  if (error) {
+    alert("Gagal catat cepat: " + error.message);
+    btnEl.innerHTML = originalHTML;
+    btnEl.disabled = false;
+  } else {
+    await loadTransactions();
+    setTimeout(() => {
+      btnEl.innerHTML = originalHTML;
+      btnEl.disabled = false;
+    }, 900);
+  }
+}
+
 async function loadTransactions() {
   const cycle = getCurrentCycleInfo();
   const { data, error } = await db
