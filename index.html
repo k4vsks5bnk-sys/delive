@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Daily Hub</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen pb-24 selection:bg-emerald-500/30">
+
+  <!-- HALAMAN LOGIN -->
+  <section id="auth-view" class="min-h-screen flex items-center justify-center p-5">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+      <div class="mb-6">
+        <span class="text-xs font-semibold tracking-wider uppercase text-emerald-400">Personal Workspace</span>
+        <h1 class="text-2xl font-bold mt-1">Daily Hub</h1>
+        <p class="text-sm text-slate-400 mt-1">Masuk dengan akun Supabase pribadimu.</p>
+      </div>
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Email</label>
+          <input type="email" id="login-email" required placeholder="nama@email.com"
+            class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Password</label>
+          <input type="password" id="login-password" required placeholder="••••••••"
+            class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-500" />
+        </div>
+        <p id="auth-error" class="text-xs text-rose-400 hidden"></p>
+        <button type="submit" id="login-btn"
+          class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 rounded-xl text-sm transition">
+          Masuk
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- HALAMAN UTAMA APLIKASI -->
+  <main id="app-view" class="hidden max-w-md mx-auto px-4 pt-5">
+    <!-- Header -->
+    <header class="flex items-center justify-between mb-5">
+      <div>
+        <p id="today-date" class="text-xs text-slate-400">Memuat tanggal...</p>
+        <h1 class="text-xl font-bold tracking-tight">Daily Hub</h1>
+      </div>
+      <button id="logout-btn" class="text-xs text-slate-400 hover:text-rose-400 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-lg">
+        Keluar
+      </button>
+    </header>
+
+    <!-- TAB 1: ABSENSI -->
+    <div id="tab-absensi" class="tab-content space-y-4">
+      <!-- Kartu Clock In/Out -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-medium text-slate-400">Status Hari Ini</span>
+          <span id="att-badge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300">Belum Absen</span>
+        </div>
+
+        <div class="text-center my-4">
+          <div id="live-clock" class="text-3xl font-mono font-bold tracking-wider text-white">00:00:00</div>
+          <p id="att-detail-text" class="text-xs text-slate-400 mt-1">Jam masuk kantor: 08:00</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 mt-4">
+          <button id="btn-clock-in"
+            class="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:pointer-events-none text-slate-950 font-semibold py-3 rounded-xl text-sm transition">
+            Clock In
+          </button>
+          <button id="btn-clock-out"
+            class="bg-amber-400 hover:bg-amber-300 disabled:opacity-40 disabled:pointer-events-none text-slate-950 font-semibold py-3 rounded-xl text-sm transition">
+            Clock Out
+          </button>
+        </div>
+
+        <!-- Opsi Status Non-Hadir -->
+        <div class="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
+          <span class="text-xs text-slate-400">Atau catat status:</span>
+          <div class="flex gap-1.5">
+            <button data-status="WFH" class="status-quick-btn text-xs bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded-lg">WFH</button>
+            <button data-status="Izin/Sakit" class="status-quick-btn text-xs bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded-lg">Izin/Sakit</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ringkasan Bulan Ini -->
+      <div class="grid grid-cols-3 gap-2.5">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+          <p class="text-[11px] text-slate-400">Hadir Bulan Ini</p>
+          <p id="stat-hadir" class="text-lg font-bold mt-0.5">0 hari</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+          <p class="text-[11px] text-slate-400">Total Telat</p>
+          <p id="stat-telat" class="text-lg font-bold text-rose-400 mt-0.5">0 mnt</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+          <p class="text-[11px] text-slate-400">Est. Tunjangan</p>
+          <p id="stat-tunjangan" class="text-sm font-bold text-emerald-400 mt-1">Rp 0</p>
+        </div>
+      </div>
+
+      <!-- Riwayat Absensi -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-semibold text-slate-300">Riwayat Absensi</h2>
+          <button id="export-att-btn" class="text-xs text-emerald-400 hover:underline">Export CSV</button>
+        </div>
+        <div id="att-list" class="space-y-2"></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: KEUANGAN -->
+    <div id="tab-keuangan" class="tab-content hidden space-y-4">
+      <!-- Kartu Saldo & Safe-to-Spend -->
+      <div class="bg-gradient-to-br from-slate-900 to-slate-900/70 border border-slate-800 rounded-2xl p-5">
+        <p class="text-xs text-slate-400">Sisa Saldo Bulan Ini</p>
+        <h2 id="fin-balance" class="text-2xl font-bold mt-1">Rp 0</h2>
+
+        <div class="mt-3 bg-slate-950/70 border border-slate-800/80 rounded-xl px-3 py-2 flex items-center justify-between">
+          <span class="text-xs text-slate-400">Batas aman jajan/hari:</span>
+          <span id="fin-safe-daily" class="text-xs font-semibold text-emerald-400">Rp 0 / hari</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 mt-4 pt-3 border-t border-slate-800">
+          <div>
+            <p class="text-[11px] text-slate-400">Pemasukan</p>
+            <p id="fin-income" class="text-sm font-semibold text-emerald-400">+ Rp 0</p>
+          </div>
+          <div>
+            <p class="text-[11px] text-slate-400">Pengeluaran</p>
+            <p id="fin-expense" class="text-sm font-semibold text-rose-400">- Rp 0</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Form Tambah Transaksi -->
+      <form id="tx-form" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="grid grid-cols-2 gap-2">
+          <select id="tx-type" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm">
+            <option value="expense">Pengeluaran (-)</option>
+            <option value="income">Pemasukan (+)</option>
+          </select>
+          <select id="tx-category" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm">
+            <option value="Makan">Makan</option>
+            <option value="Transport">Transport</option>
+            <option value="Kopi/Jajan">Kopi/Jajan</option>
+            <option value="Tagihan">Tagihan</option>
+            <option value="Belanja">Belanja</option>
+            <option value="Gaji/Bonus">Gaji/Bonus</option>
+            <option value="Lainnya">Lainnya</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input type="number" id="tx-amount" required min="1" placeholder="Nominal (Rp)"
+            class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+          <input type="text" id="tx-note" placeholder="Catatan singkat..."
+            class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+        </div>
+        <button type="submit"
+          class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 rounded-xl text-sm transition">
+          Simpan Transaksi
+        </button>
+      </form>
+
+      <!-- Riwayat Transaksi -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-semibold text-slate-300">Riwayat Transaksi</h2>
+          <button id="export-tx-btn" class="text-xs text-emerald-400 hover:underline">Export CSV</button>
+        </div>
+        <div id="tx-list" class="space-y-2"></div>
+      </div>
+    </div>
+
+    <!-- TAB 3: TO-DO & ATURAN -->
+    <div id="tab-lainnya" class="tab-content hidden space-y-4">
+      <!-- Mini To-Do -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 class="text-sm font-semibold">Catatan / To-Do Harian</h2>
+        <form id="todo-form" class="flex gap-2">
+          <input type="text" id="todo-input" required placeholder="Tambah tugas atau daftar belanja..."
+            class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+          <button type="submit" class="bg-emerald-500 text-slate-950 font-semibold px-4 rounded-xl text-sm">+</button>
+        </form>
+        <div id="todo-list" class="space-y-2 pt-1"></div>
+      </div>
+
+      <!-- Pengaturan Kantor -->
+      <form id="settings-form" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 class="text-sm font-semibold">Pengaturan Kantor</h2>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Jam Masuk Kantor (Batas Telat)</label>
+          <input type="time" id="set-start-time" value="08:00"
+            class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Tunjangan Makan/Transport per Hadir (Rp)</label>
+          <input type="number" id="set-allowance" value="25000" min="0"
+            class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm" />
+        </div>
+        <button type="submit"
+          class="w-full bg-slate-800 hover:bg-slate-700 text-white font-medium py-2 rounded-xl text-sm transition">
+          Simpan Pengaturan
+        </button>
+      </form>
+    </div>
+  </main>
+
+  <!-- NAVIGASI BAWAH -->
+  <nav id="bottom-nav" class="hidden fixed bottom-0 inset-x-0 bg-slate-900/95 backdrop-blur border-t border-slate-800">
+    <div class="max-w-md mx-auto grid grid-cols-3 text-xs font-medium">
+      <button data-tab="tab-absensi" class="nav-btn py-3.5 text-emerald-400 flex flex-col items-center gap-1">
+        <span>Absensi</span>
+      </button>
+      <button data-tab="tab-keuangan" class="nav-btn py-3.5 text-slate-400 flex flex-col items-center gap-1">
+        <span>Keuangan</span>
+      </button>
+      <button data-tab="tab-lainnya" class="nav-btn py-3.5 text-slate-400 flex flex-col items-center gap-1">
+        <span>To-Do & Atur</span>
+      </button>
+    </div>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>
