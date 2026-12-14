@@ -6,26 +6,70 @@ const SUPABASE_ANON_KEY = "sb_publishable_eYdGqkN36VhhOe4UFCtQxw_L54jXmGi";
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-// State lokal & pengaturan default
+// State lokal & pengaturan default (Jam 09:00, Gaji Rp 3.500.000, Cut-off Tgl 21, Gajian Tgl 25)
 let currentUser = null;
 let attendanceData = [];
 let transactionData = [];
-let settings = JSON.parse(localStorage.getItem("dailyhub_settings")) || {
-  startTime: "08:00",
-  allowance: 25000
+let settings = JSON.parse(localStorage.getItem("dailyhub_settings_v2")) || {
+  startTime: "09:00",
+  baseSalary: 3500000,
+  cutoffDay: 21,
+  payday: 25
 };
 
 // Format Rupiah & Tanggal
-const formatRp = (num) => "Rp " + Number(num || 0).toLocaleString("id-ID");
-const getTodayISO = () => {
-  const now = new Date();
-  const offset = now.getTimezoneOffset() * 60000;
-  return new Date(now - offset).toISOString().split("T")[0];
+const formatRp = (num) => "Rp " + Math.round(Number(num || 0)).toLocaleString("id-ID");
+const toISODate = (d) => {
+  const offset = d.getTimezoneOffset() * 60000;
+  return new Date(d - offset).toISOString().split("T")[0];
 };
+const getTodayISO = () => toISODate(new Date());
 const formatTimeShort = (isoStr) => {
   if (!isoStr) return "--:--";
   return new Date(isoStr).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
 };
+
+// Menghitung rentang periode cut-off (tgl 21 s/d tgl 20 bulan berikutnya) & hari kerja Senin-Jumat
+function getCycleInfo() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const date = now.getDate();
+
+  let start, end, nextPayday;
+  if (date >= settings.cutoffDay) {
+    start = new Date(year, month, settings.cutoffDay);
+    end = new Date(year, month + 1, settings.cutoffDay - 1);
+  } else {
+    start = new Date(year, month - 1, settings.cutoffDay);
+    end = new Date(year, month, settings.cutoffDay - 1);
+  }
+
+  if (date <= settings.payday) {
+    nextPayday = new Date(year, month, settings.payday);
+  } else {
+    nextPayday = new Date(year, month + 1, settings.payday);
+  }
+
+  // Hitung total hari kerja (Senin - Jumat) dalam siklus cut-off
+  let totalWorkdays = 0;
+  const cursor = new Date(start);
+  while (cursor <= end) {
+    const day = cursor.getDay();
+    if (day !== 0 && day !== 6) totalWorkdays++;
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  const daysToPayday = Math.max(1, Math.ceil((nextPayday - new Date(year, month, date)) / 86400000) + 1);
+
+  return {
+    startISO: toISODate(start),
+    endISO: toISODate(end),
+    totalWorkdays,
+    daysToPayday,
+    paydayLabel: nextPayday.toLocaleDateString("id-ID", { day: "numeric", month: "short" })
+  };
+}
 
 // ==========================================
 // 1. INISIALISASI & AUTENTIKASI
@@ -126,14 +170,14 @@ async function refreshAllData() {
 }
 
 // ==========================================
-// 3. FITUR ABSENSI KANTOR
+// 3. FITUR ABSENSI & PRORATA GAJI
 // ==========================================
 async function loadAttendance() {
   const { data, error } = await db
     .from("attendance")
     .select("*")
     .order("date", { ascending: false })
-    .limit(31);
+    .limit(45);
 
   if (error) return console.error(error);
   attendanceData = data || [];
@@ -142,6 +186,8 @@ async function loadAttendance() {
 
 function renderAttendance() {
   const today = getTodayISO();
+  const dayOfWeek = new Date().getDay();
+  const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
   const todayRecord = attendanceData.find((item) => item.date === today);
 
   const btnIn = document.getElementById("btn-clock-in");
@@ -149,18 +195,24 @@ function renderAttendance() {
   const badge = document.getElementById("att-badge");
   const detail = document.getElementById("att-detail-text");
 
-  if (!todayRecord) {
+  if (!todayRecord && isWeekend) {
+    btnIn.disabled = false;
+    btnOut.disabled = true;
+    badge.textContent = "Akhir Pekan (Libur)";
+    badge.className = "text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300";
+    detail.textContent = "Sabtu & Minggu libur reguler";
+  } else if (!todayRecord) {
     btnIn.disabled = false;
     btnOut.disabled = true;
     badge.textContent = "Belum Absen";
     badge.className = "text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300";
-    detail.textContent = `Batas jam masuk: ${settings.startTime}`;
+    detail.textContent = `Jam kerja: ${settings.startTime} - 17:00`;
   } else if (todayRecord.status !== "Hadir") {
     btnIn.disabled = true;
     btnOut.disabled = true;
     badge.textContent = todayRecord.status;
     badge.className = "text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-400";
-    detail.textContent = "Tercatat tidak masuk kantor reguler";
+    detail.textContent = todayRecord.note || "Tercatat tidak masuk kantor";
   } else {
     btnIn.disabled = true;
     btnOut.disabled = Boolean(todayRecord.clock_out);
@@ -172,15 +224,24 @@ function renderAttendance() {
     detail.textContent = `Masuk: ${formatTimeShort(todayRecord.clock_in)} • Pulang: ${formatTimeShort(todayRecord.clock_out)}`;
   }
 
-  // Hitung statistik bulan berjalan
-  const currentMonth = today.slice(0, 7);
-  const monthRecords = attendanceData.filter((r) => r.date.startsWith(currentMonth));
-  const hadirCount = monthRecords.filter((r) => r.status === "Hadir").length;
-  const totalLate = monthRecords.reduce((sum, r) => sum + (r.late_minutes || 0), 0);
+  // Hitung statistik siklus cut-off (tgl 21 - 20) & prorata gaji
+  const cycle = getCycleInfo();
+  const cycleRecords = attendanceData.filter((r) => r.date >= cycle.startISO && r.date <= cycle.endISO);
+  const hadirCount = cycleRecords.filter((r) => r.status === "Hadir" || r.status === "WFH").length;
+  const totalLate = cycleRecords.reduce((sum, r) => sum + (r.late_minutes || 0), 0);
 
-  document.getElementById("stat-hadir").textContent = `${hadirCount} hari`;
+  const dailyRate = cycle.totalWorkdays > 0 ? settings.baseSalary / cycle.totalWorkdays : 0;
+  const proratedEarned = Math.min(settings.baseSalary, hadirCount * dailyRate);
+
+  document.getElementById("stat-hadir").textContent = `${hadirCount}/${cycle.totalWorkdays} hr`;
   document.getElementById("stat-telat").textContent = `${totalLate} mnt`;
-  document.getElementById("stat-tunjangan").textContent = formatRp(hadirCount * settings.allowance);
+
+  // Ubah label & nilai kartu ketiga menjadi Prorata Gaji
+  const tunjanganEl = document.getElementById("stat-tunjangan");
+  if (tunjanganEl.previousElementSibling) {
+    tunjanganEl.previousElementSibling.textContent = `Prorata (${cycle.paydayLabel})`;
+  }
+  tunjanganEl.textContent = formatRp(proratedEarned);
 
   // Render daftar riwayat
   const listEl = document.getElementById("att-list");
@@ -191,7 +252,7 @@ function renderAttendance() {
         <div>
           <p class="font-semibold text-slate-200">${r.date} <span class="ml-1 text-[11px] text-slate-400">(${r.status})</span></p>
           <p class="text-slate-400 mt-0.5">
-            ${r.status === "Hadir" ? `In: ${formatTimeShort(r.clock_in)} • Out: ${formatTimeShort(r.clock_out)}` : "Catatan status harian"}
+            ${r.status === "Hadir" ? `In: ${formatTimeShort(r.clock_in)} • Out: ${formatTimeShort(r.clock_out)}` : (r.note || "Catatan status harian")}
             ${r.late_minutes > 0 ? `<span class="text-rose-400 ml-1">• Telat ${r.late_minutes}m</span>` : ""}
           </p>
         </div>
@@ -259,11 +320,11 @@ window.deleteAttendance = async (id) => {
 // 4. FITUR KEUANGAN HARIAN
 // ==========================================
 async function loadTransactions() {
-  const currentMonth = getTodayISO().slice(0, 7);
+  const cycle = getCycleInfo();
   const { data, error } = await db
     .from("transactions")
     .select("*")
-    .gte("date", `${currentMonth}-01`)
+    .gte("date", cycle.startISO)
     .order("created_at", { ascending: false });
 
   if (error) return console.error(error);
@@ -272,6 +333,7 @@ async function loadTransactions() {
 }
 
 function renderTransactions() {
+  const cycle = getCycleInfo();
   const income = transactionData
     .filter((t) => t.type === "income")
     .reduce((sum, t) => sum + Number(t.amount), 0);
@@ -280,20 +342,17 @@ function renderTransactions() {
     .reduce((sum, t) => sum + Number(t.amount), 0);
   const balance = income - expense;
 
-  // Hitung batas aman jajan per hari sampai akhir bulan
-  const now = new Date();
-  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const remainingDays = Math.max(1, lastDay - now.getDate() + 1);
-  const safeDaily = balance > 0 ? Math.floor(balance / remainingDays) : 0;
+  // Hitung batas aman jajan per hari menuju tanggal gajian (tgl 25)
+  const safeDaily = balance > 0 ? Math.floor(balance / cycle.daysToPayday) : 0;
 
   document.getElementById("fin-balance").textContent = formatRp(balance);
   document.getElementById("fin-income").textContent = `+ ${formatRp(income)}`;
   document.getElementById("fin-expense").textContent = `- ${formatRp(expense)}`;
-  document.getElementById("fin-safe-daily").textContent = `${formatRp(safeDaily)} / hari`;
+  document.getElementById("fin-safe-daily").textContent = `${formatRp(safeDaily)} / hr (gajian ${cycle.paydayLabel})`;
 
   const listEl = document.getElementById("tx-list");
   listEl.innerHTML = transactionData.length === 0
-    ? `<p class="text-xs text-slate-500 text-center py-4">Belum ada transaksi bulan ini.</p>`
+    ? `<p class="text-xs text-slate-500 text-center py-4">Belum ada transaksi di siklus ini.</p>`
     : transactionData.map((t) => `
       <div class="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
         <div>
@@ -382,14 +441,18 @@ window.deleteTodo = async (id) => {
 
 function loadSettingsUI() {
   document.getElementById("set-start-time").value = settings.startTime;
-  document.getElementById("set-allowance").value = settings.allowance;
+  const salaryInput = document.getElementById("set-allowance");
+  if (salaryInput.previousElementSibling) {
+    salaryInput.previousElementSibling.textContent = "Gaji Pokok Bulanan (Prorata Cut-off Tgl 21)";
+  }
+  salaryInput.value = settings.baseSalary;
 }
 
 document.getElementById("settings-form").addEventListener("submit", (e) => {
   e.preventDefault();
-  settings.startTime = document.getElementById("set-start-time").value || "08:00";
-  settings.allowance = Number(document.getElementById("set-allowance").value) || 0;
-  localStorage.setItem("dailyhub_settings", JSON.stringify(settings));
+  settings.startTime = document.getElementById("set-start-time").value || "09:00";
+  settings.baseSalary = Number(document.getElementById("set-allowance").value) || 3500000;
+  localStorage.setItem("dailyhub_settings_v2", JSON.stringify(settings));
   renderAttendance();
   alert("Pengaturan berhasil disimpan!");
 });
