@@ -35,7 +35,7 @@ const formatReadableDate = (isoDate) => {
   });
 };
 
-// Menghitung rentang periode cut-off untuk tanggal tertentu (tgl 21 s/d tgl 20)
+// Menghitung rentang periode cut-off (tgl 21 s/d tgl 20) & hari kerja Senin-Jumat
 function getCycleForDate(refDate) {
   const year = refDate.getFullYear();
   const month = refDate.getMonth();
@@ -68,6 +68,29 @@ function getCycleForDate(refDate) {
     endISO: toISODate(end),
     totalWorkdays
   };
+}
+
+// Rumus HRD: Pembagi 25 (Rp 140.000/hari), hari Sabtu dalam rentang absensi ikut dihitung
+function calculateProrataHRD(items) {
+  if (!items || items.length === 0) return 0;
+  const dailyRate = settings.baseSalary / 25;
+  const hadirCount = items.filter((i) => i.status === "Hadir" || i.status === "WFH").length;
+
+  // Hitung hari Sabtu yang berada di antara tanggal absensi pertama & terakhir di periode ini
+  const dates = items.map((i) => i.date).sort();
+  const [sy, sm, sd] = dates[0].split("-").map(Number);
+  const [ey, em, ed] = dates[dates.length - 1].split("-").map(Number);
+  const cursor = new Date(sy, sm - 1, sd);
+  const end = new Date(ey, em - 1, ed);
+
+  let saturdaysInRange = 0;
+  while (cursor <= end) {
+    if (cursor.getDay() === 6) saturdaysInRange++;
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  const payableDays = hadirCount + saturdaysInRange;
+  return Math.min(settings.baseSalary, payableDays * dailyRate);
 }
 
 function getCurrentCycleInfo() {
@@ -250,8 +273,7 @@ function renderAttendance() {
   const totalAllHadir = attendanceData.filter((r) => r.status === "Hadir" || r.status === "WFH").length;
   const totalLate = cycleRecords.reduce((sum, r) => sum + (r.late_minutes || 0), 0);
 
-  const dailyRate = activeCycle.totalWorkdays > 0 ? settings.baseSalary / activeCycle.totalWorkdays : 0;
-  const proratedEarned = Math.min(settings.baseSalary, hadirCycle * dailyRate);
+  const proratedEarned = calculateProrataHRD(cycleRecords);
 
   const hadirEl = document.getElementById("stat-hadir");
   if (hadirEl.previousElementSibling) {
@@ -263,7 +285,7 @@ function renderAttendance() {
 
   const tunjanganEl = document.getElementById("stat-tunjangan");
   if (tunjanganEl.previousElementSibling) {
-    tunjanganEl.previousElementSibling.textContent = `Prorata (${activeCycle.paydayLabel})`;
+    tunjanganEl.previousElementSibling.textContent = `Gaji (${activeCycle.paydayLabel})`;
   }
   tunjanganEl.textContent = formatRp(proratedEarned);
 
@@ -290,9 +312,7 @@ function renderAttendance() {
     const isCurrent = group.info.key === activeCycle.key;
     const pHadir = group.items.filter((i) => i.status === "Hadir" || i.status === "WFH").length;
     const pIzin = group.items.filter((i) => i.status !== "Hadir" && i.status !== "WFH").length;
-    const pSalary = group.info.totalWorkdays > 0
-      ? Math.min(settings.baseSalary, pHadir * (settings.baseSalary / group.info.totalWorkdays))
-      : 0;
+    const pSalary = calculateProrataHRD(group.items);
 
     return `
       <div class="bg-slate-900/60 border ${isCurrent ? "border-emerald-500/30" : "border-slate-800"} rounded-2xl p-3 space-y-2 mb-3">
