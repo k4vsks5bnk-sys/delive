@@ -477,7 +477,7 @@ window.deleteAttendance = async (id) => {
 };
 
 // ==========================================
-// 4. FITUR KEUANGAN HARIAN, SPARKLINE & CHIP 1-TAP
+// 4. FITUR KEUANGAN HARIAN, SPARKLINE, PETA HARI BOROS & CHIP 1-TAP
 // ==========================================
 function saveQuickChips() {
   localStorage.setItem("dailyhub_quick_chips_v1", JSON.stringify(quickChips));
@@ -690,6 +690,99 @@ function renderBalanceSparkline(cycle) {
   `;
 }
 
+function renderDailySpendingMap() {
+  const balanceEl = document.getElementById("fin-balance");
+  if (!balanceEl) return;
+
+  const balanceCard = balanceEl.closest(".bg-slate-900") || balanceEl.parentElement;
+  let mapBox = document.getElementById("daily-spending-map-box");
+  if (!mapBox) {
+    mapBox = document.createElement("div");
+    mapBox.id = "daily-spending-map-box";
+    mapBox.className = "bg-slate-900 border border-slate-800 rounded-2xl p-3.5 mb-3 space-y-2.5";
+    balanceCard.parentNode.insertBefore(mapBox, balanceCard.nextSibling);
+  }
+
+  // Urutan Senin (1) s/d Minggu (0)
+  const dayBuckets = [
+    { dayIndex: 1, short: "Sen", full: "Senin", total: 0 },
+    { dayIndex: 2, short: "Sel", full: "Selasa", total: 0 },
+    { dayIndex: 3, short: "Rab", full: "Rabu", total: 0 },
+    { dayIndex: 4, short: "Kam", full: "Kamis", total: 0 },
+    { dayIndex: 5, short: "Jum", full: "Jumat", total: 0 },
+    { dayIndex: 6, short: "Sab", full: "Sabtu", total: 0 },
+    { dayIndex: 0, short: "Min", full: "Minggu", total: 0 }
+  ];
+
+  transactionData
+    .filter((t) => t.type === "expense")
+    .forEach((t) => {
+      const [y, m, d] = t.date.split("-").map(Number);
+      const dayIdx = new Date(y, m - 1, d).getDay();
+      const target = dayBuckets.find((b) => b.dayIndex === dayIdx);
+      if (target) target.total += Number(t.amount || 0);
+    });
+
+  const maxTotal = Math.max(...dayBuckets.map((b) => b.total));
+  const peakDay = maxTotal > 0 ? dayBuckets.reduce((a, b) => (b.total > a.total ? b : a)) : null;
+
+  if (isPrivacyMode) {
+    mapBox.innerHTML = `
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">📊 Peta Hari Paling Boros</span>
+        <span class="text-[10px] text-slate-500">Disembunyikan</span>
+      </div>
+      <div class="grid grid-cols-7 gap-1.5 pt-1 text-center">
+        ${dayBuckets.map((b) => `
+          <div class="flex flex-col items-center gap-1">
+            <span class="text-[10px] text-slate-500">•••</span>
+            <div class="w-full h-12 bg-slate-950 rounded-lg flex items-end justify-center p-1">
+              <div class="w-full h-5 bg-slate-800 rounded"></div>
+            </div>
+            <span class="text-[10px] font-medium text-slate-400">${b.short}</span>
+          </div>
+        `).join("")}
+      </div>
+    `;
+    return;
+  }
+
+  mapBox.innerHTML = `
+    <div class="flex items-center justify-between">
+      <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">📊 Peta Hari Paling Boros</span>
+      ${peakDay
+        ? `<span class="text-[11px] font-semibold text-rose-400">🔥 ${peakDay.full} (${formatShortRp(peakDay.total)})</span>`
+        : `<span class="text-[10px] text-slate-500">Belum ada pengeluaran</span>`
+      }
+    </div>
+
+    <div class="grid grid-cols-7 gap-1.5 pt-1 text-center">
+      ${dayBuckets.map((b) => {
+        const isPeak = peakDay && b.dayIndex === peakDay.dayIndex && b.total > 0;
+        const pct = maxTotal > 0 ? Math.round((b.total / maxTotal) * 100) : 0;
+        const barHeight = b.total > 0 ? Math.max(14, pct) : 6;
+        const barColor = isPeak
+          ? "bg-rose-500"
+          : b.total > 0
+            ? "bg-slate-600"
+            : "bg-slate-800/70";
+
+        return `
+          <div class="flex flex-col items-center gap-1">
+            <span class="text-[10px] ${isPeak ? "text-rose-400 font-bold" : "text-slate-400"}">
+              ${b.total > 0 ? formatShortRp(b.total) : "-"}
+            </span>
+            <div class="w-full h-14 bg-slate-950 border border-slate-800/70 rounded-lg flex items-end justify-center p-1">
+              <div class="w-full rounded transition-all duration-300 ${barColor}" style="height: ${barHeight}%"></div>
+            </div>
+            <span class="text-[10px] font-semibold ${isPeak ? "text-rose-400" : "text-slate-400"}">${b.short}</span>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
+
 async function loadTransactions() {
   const cycle = getCurrentCycleInfo();
   const { data, error } = await db
@@ -721,6 +814,7 @@ function renderTransactions() {
   document.getElementById("fin-safe-daily").textContent = `${formatRp(safeDaily)} / hr (gajian ${cycle.paydayLabel})`;
 
   renderBalanceSparkline(cycle);
+  renderDailySpendingMap();
 
   const listEl = document.getElementById("tx-list");
   listEl.innerHTML = transactionData.length === 0
