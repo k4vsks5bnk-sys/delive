@@ -74,8 +74,7 @@ function getCycleForDate(refDate) {
 function calculateProrataWorkdays(items) {
   if (!items || items.length === 0) return 0;
   const hadirCount = items.filter((i) => i.status === "Hadir" || i.status === "WFH").length;
-  // Rate harian Rp 160.000/hari untuk gaji pokok Rp 3.500.000 (atau proporsional jika gaji pokok diubah)
-  const dailyRate = Math.round(settings.baseSalary / 22 / 1000) * 1000;
+  const dailyRate = Math.ceil(settings.baseSalary / 22 / 1000) * 1000;
   return Math.min(settings.baseSalary, hadirCount * dailyRate);
 }
 
