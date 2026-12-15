@@ -12,6 +12,7 @@ let attendanceData = [];
 let transactionData = [];
 let isEditingChips = false;
 let isPrivacyMode = JSON.parse(localStorage.getItem("dailyhub_privacy_v1")) || false;
+let simWorkDays = null;
 
 let settings = JSON.parse(localStorage.getItem("dailyhub_settings_v2")) || {
   startTime: "09:00",
@@ -95,12 +96,15 @@ function getCycleForDate(refDate) {
   };
 }
 
+function getDailyRate() {
+  return Math.ceil(settings.baseSalary / 22 / 1000) * 1000;
+}
+
 // Perhitungan gaji murni hari hadir (Senin-Jumat, Sabtu & Minggu tidak dihitung)
 function calculateProrataWorkdays(items) {
   if (!items || items.length === 0) return 0;
   const hadirCount = items.filter((i) => i.status === "Hadir" || i.status === "WFH").length;
-  const dailyRate = Math.ceil(settings.baseSalary / 22 / 1000) * 1000;
-  return Math.min(settings.baseSalary, hadirCount * dailyRate);
+  return Math.min(settings.baseSalary, hadirCount * getDailyRate());
 }
 
 function getCurrentCycleInfo() {
@@ -280,8 +284,108 @@ async function refreshAllData() {
 }
 
 // ==========================================
-// 3. FITUR ABSENSI & PENGELOMPOKAN PERIODE 21
+// 3. FITUR ABSENSI, KALKULATOR GAJI & PERIODE 21
 // ==========================================
+function renderSalarySimulator(actualHadirCycle) {
+  const statHadir = document.getElementById("stat-hadir");
+  const attList = document.getElementById("att-list");
+  if (!statHadir && !attList) return;
+
+  let simBox = document.getElementById("salary-sim-box");
+  if (!simBox) {
+    simBox = document.createElement("div");
+    simBox.id = "salary-sim-box";
+    simBox.className = "bg-slate-900 border border-slate-800 rounded-2xl p-3.5 my-3 space-y-3";
+
+    const statsGrid = statHadir ? statHadir.closest(".grid") : null;
+    if (statsGrid && statsGrid.parentNode) {
+      statsGrid.parentNode.insertBefore(simBox, statsGrid.nextSibling);
+    } else if (attList && attList.parentNode) {
+      attList.parentNode.insertBefore(simBox, attList);
+    }
+  }
+
+  if (simWorkDays === null) {
+    simWorkDays = actualHadirCycle > 0 ? actualHadirCycle : 22;
+  }
+
+  const dailyRate = getDailyRate();
+  const estSalary = Math.min(settings.baseSalary, simWorkDays * dailyRate);
+  const save20 = Math.round(estSalary * 0.2);
+  const net80 = estSalary - save20;
+  const diffFromFull = settings.baseSalary - estSalary;
+
+  simBox.innerHTML = `
+    <div class="flex items-center justify-between">
+      <div>
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">🧮 Simulasi Gaji Prorata</span>
+        <p class="text-[10px] text-slate-500 mt-0.5">Rate: ${formatRp(dailyRate)} / hari kerja</p>
+      </div>
+      <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+        ${simWorkDays} Hari Masuk
+      </span>
+    </div>
+
+    <div class="space-y-1.5">
+      <input type="range" id="salary-sim-slider" min="0" max="25" step="1" value="${simWorkDays}"
+        class="w-full accent-emerald-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg" />
+      <div class="flex items-center justify-between gap-1.5 pt-1">
+        <button type="button" data-sim-preset="${actualHadirCycle}"
+          class="sim-preset-btn flex-1 py-1 px-2 rounded-lg text-[10px] font-semibold border transition ${simWorkDays === actualHadirCycle ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300" : "bg-slate-950 border-slate-800 text-slate-400"}">
+          Saat Ini (${actualHadirCycle}h)
+        </button>
+        <button type="button" data-sim-preset="18"
+          class="sim-preset-btn flex-1 py-1 px-2 rounded-lg text-[10px] font-semibold border transition ${simWorkDays === 18 ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300" : "bg-slate-950 border-slate-800 text-slate-400"}">
+          18 hr
+        </button>
+        <button type="button" data-sim-preset="20"
+          class="sim-preset-btn flex-1 py-1 px-2 rounded-lg text-[10px] font-semibold border transition ${simWorkDays === 20 ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300" : "bg-slate-950 border-slate-800 text-slate-400"}">
+          20 hr
+        </button>
+        <button type="button" data-sim-preset="22"
+          class="sim-preset-btn flex-1 py-1 px-2 rounded-lg text-[10px] font-semibold border transition ${simWorkDays === 22 ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300" : "bg-slate-950 border-slate-800 text-slate-400"}">
+          Full 22h
+        </button>
+      </div>
+    </div>
+
+    <div class="bg-slate-950/90 border border-slate-800/80 rounded-xl p-2.5 space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-xs text-slate-400">Estimasi Gaji Cair</span>
+        <span class="text-sm font-bold text-emerald-400">${formatRp(estSalary)}</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2 pt-1.5 border-t border-slate-800/80 text-[11px]">
+        <div>
+          <span class="text-slate-500 block">Tabungan (20%)</span>
+          <span class="font-semibold text-sky-400">${formatRp(save20)}</span>
+        </div>
+        <div class="text-right">
+          <span class="text-slate-500 block">Siap Pakai (80%)</span>
+          <span class="font-semibold text-slate-200">${formatRp(net80)}</span>
+        </div>
+      </div>
+      <div class="text-[10px] text-right ${diffFromFull === 0 ? "text-emerald-400/90" : "text-slate-500"}">
+        ${diffFromFull === 0 ? "✓ Maksimal gaji pokok tercapai" : `Selisih ${formatRp(diffFromFull)} dari gaji penuh`}
+      </div>
+    </div>
+  `;
+
+  const slider = document.getElementById("salary-sim-slider");
+  if (slider) {
+    slider.addEventListener("input", (e) => {
+      simWorkDays = Number(e.target.value);
+      renderSalarySimulator(actualHadirCycle);
+    });
+  }
+
+  simBox.querySelectorAll(".sim-preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      simWorkDays = Number(btn.dataset.simPreset);
+      renderSalarySimulator(actualHadirCycle);
+    });
+  });
+}
+
 async function loadAttendance() {
   const { data, error } = await db
     .from("attendance")
@@ -356,6 +460,9 @@ function renderAttendance() {
     tunjanganEl.previousElementSibling.textContent = `Gaji (${activeCycle.paydayLabel})`;
   }
   tunjanganEl.textContent = formatRp(proratedEarned);
+
+  // Render Kalkulator Simulasi Gaji Prorata
+  renderSalarySimulator(hadirCycle);
 
   // Kelompokkan riwayat berdasarkan periode cut-off tanggal 21
   const listEl = document.getElementById("att-list");
@@ -439,7 +546,10 @@ document.getElementById("btn-clock-in").addEventListener("click", async () => {
   }, { onConflict: "user_id,date" });
 
   if (error) alert("Gagal Clock In: " + error.message);
-  else loadAttendance();
+  else {
+    simWorkDays = null;
+    loadAttendance();
+  }
 });
 
 document.getElementById("btn-clock-out").addEventListener("click", async () => {
@@ -466,13 +576,17 @@ document.querySelectorAll(".status-quick-btn").forEach((btn) => {
     }, { onConflict: "user_id,date" });
 
     if (error) alert("Gagal simpan status: " + error.message);
-    else loadAttendance();
+    else {
+      simWorkDays = null;
+      loadAttendance();
+    }
   });
 });
 
 window.deleteAttendance = async (id) => {
   if (!confirm("Hapus catatan absensi ini?")) return;
   await db.from("attendance").delete().eq("id", id);
+  simWorkDays = null;
   loadAttendance();
 };
 
