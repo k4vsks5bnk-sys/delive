@@ -204,6 +204,73 @@
         <div id="dow-chart" class="grid grid-cols-7 gap-1.5 items-end h-24 pt-2"></div>
       </div>
 
+      <!-- Rekap & Import Mutasi BCA November 2026 -->
+      <div class="card rounded-2xl p-4 space-y-3 border-emerald-500/20">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <p class="text-[11px] font-semibold text-zinc-100">Mutasi BCA — November 2026</p>
+            <p class="text-[10px] text-zinc-400">236 transaksi • cocok dengan e-Statement (Rek. 4373639462)</p>
+          </div>
+          <button type="button" onclick="toggleBcaSection()" id="bca-toggle-btn"
+            class="px-2.5 py-1 rounded-full bg-zinc-900 border border-white/10 text-[10px] font-semibold text-zinc-300 shrink-0 active:scale-95 transition">
+            Buka Detail
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5 text-center">
+          <div class="bg-zinc-950/70 border border-white/5 rounded-xl p-2">
+            <p class="text-[9px] text-zinc-400">Masuk (50x)</p>
+            <p class="text-[11px] font-bold text-emerald-400 tabular-nums bca-maskable">Rp 14.064.000</p>
+          </div>
+          <div class="bg-zinc-950/70 border border-white/5 rounded-xl p-2">
+            <p class="text-[9px] text-zinc-400">Keluar (186x)</p>
+            <p class="text-[11px] font-bold text-rose-400 tabular-nums bca-maskable">Rp 13.248.676</p>
+          </div>
+          <div class="bg-zinc-950/70 border border-white/5 rounded-xl p-2">
+            <p class="text-[9px] text-zinc-400">Saldo Akhir</p>
+            <p class="text-[11px] font-bold text-amber-400 tabular-nums bca-maskable">Rp 815.324</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="importBcaNovemberToSupabase()" id="btn-import-bca-nov"
+            class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-[11px] py-2 rounded-xl transition active:scale-95">
+            Import 236 Transaksi ke delive
+          </button>
+        </div>
+        <p id="bca-import-status" class="hidden text-[10px] text-center text-zinc-400"></p>
+
+        <!-- Detail Expandable -->
+        <div id="bca-detail-panel" class="hidden space-y-3 pt-2 border-t border-white/5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex bg-zinc-950 p-0.5 rounded-xl border border-white/5 text-[10px]">
+              <button type="button" id="bca-cat-exp-btn" onclick="setBcaCatMode('expense')"
+                class="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-400 font-semibold">Pengeluaran</button>
+              <button type="button" id="bca-cat-inc-btn" onclick="setBcaCatMode('income')"
+                class="px-2.5 py-1 rounded-lg text-zinc-400 font-medium">Pemasukan</button>
+            </div>
+            <span id="bca-cat-total-label" class="text-[10px] font-semibold tabular-nums text-zinc-300"></span>
+          </div>
+
+          <div id="bca-category-bars" class="space-y-1.5"></div>
+
+          <div class="pt-2 border-t border-white/5 space-y-2">
+            <div class="flex items-center gap-1.5">
+              <input type="text" id="bca-search-input" oninput="renderBcaList()"
+                placeholder="Cari merchant/catatan (mis: kopi, spbu, alfamart)..."
+                class="flex-1 bg-zinc-950 border border-white/10 rounded-xl px-3 py-1.5 text-[11px] outline-none focus:border-amber-500" />
+              <select id="bca-type-filter" onchange="renderBcaList()"
+                class="bg-zinc-950 border border-white/10 rounded-xl px-2 py-1.5 text-[11px] outline-none">
+                <option value="all">Semua</option>
+                <option value="expense">Keluar</option>
+                <option value="income">Masuk</option>
+              </select>
+            </div>
+            <div id="bca-tx-list" class="max-h-72 overflow-y-auto space-y-1.5 pr-0.5"></div>
+          </div>
+        </div>
+      </div>
+
       <!-- Riwayat Transaksi -->
       <div class="space-y-2">
         <div class="flex items-center justify-between px-0.5">
@@ -809,7 +876,7 @@
         const el = document.getElementById(id);
         if (el) el.classList.toggle("masked-blur", isPrivacyMasked);
       });
-      document.querySelectorAll(".recap-salary-val").forEach((el) => el.classList.toggle("masked-blur", isPrivacyMasked));
+      document.querySelectorAll(".recap-salary-val, .bca-maskable").forEach((el) => el.classList.toggle("masked-blur", isPrivacyMasked));
       document.getElementById("toggle-privacy-btn").textContent = isPrivacyMasked ? "🙈" : "👁️";
     }
     document.getElementById("toggle-privacy-btn").addEventListener("click", () => {
@@ -1543,7 +1610,7 @@
       const sel = document.getElementById("tx-category");
       const dl = document.getElementById("tx-category-datalist");
       if (!sel) return;
-      const baseCats = ["Makan", "Jajan", "Transport", "Kos & Tagihan", "Gaji", "Penyesuaian", "Lainnya"];
+      const baseCats = ["Makan", "Jajan", "Transport", "Belanja", "Kos & Tagihan", "Cicilan & Tagihan", "Top Up E-Wallet", "Tarik Tunai", "Setoran Tunai", "Transfer Masuk", "Transfer Keluar", "Transfer Sendiri", "Biaya Bank", "Hiburan & Lain", "Gaji", "Penyesuaian", "Lainnya"];
       const existing = new Set(baseCats);
       const currentVal = sel.value;
 
@@ -1694,6 +1761,155 @@
       resetQuickForm();
     });
 
+    // ==========================================
+    // MUTASI BCA NOVEMBER 2026 (TERVERIFIKASI)
+    // ==========================================
+    const BCA_NOV_2026 = [{"date": "2026-11-04", "type": "income", "amount": 850000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-04", "type": "expense", "amount": 689049, "category": "Cicilan & Tagihan", "note": "KreditPintar"}, {"date": "2026-11-04", "type": "expense", "amount": 120000, "category": "Transfer Sendiri", "note": "BI-FAST ke Rek Sendiri (MyBCA)"}, {"date": "2026-11-04", "type": "expense", "amount": 2500, "category": "Biaya Bank", "note": "Biaya Transfer BI-FAST"}, {"date": "2026-11-05", "type": "income", "amount": 70000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-05", "type": "expense", "amount": 53000, "category": "Transfer Keluar", "note": "Transfer ke Pemi Apriaturatin"}, {"date": "2026-11-05", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-05", "type": "expense", "amount": 10000, "category": "Transport", "note": "Top Up Flazz BCA"}, {"date": "2026-11-05", "type": "expense", "amount": 102500, "category": "Transfer Sendiri", "note": "BI-FAST ke Rek Sendiri (MyBCA)"}, {"date": "2026-11-05", "type": "expense", "amount": 2500, "category": "Biaya Bank", "note": "Biaya Transfer BI-FAST"}, {"date": "2026-11-05", "type": "income", "amount": 250000, "category": "Transfer Masuk", "note": "Transfer dr Sudra Heroin"}, {"date": "2026-11-05", "type": "expense", "amount": 245000, "category": "Transfer Sendiri", "note": "BI-FAST ke Rek Sendiri (MyBCA)"}, {"date": "2026-11-05", "type": "expense", "amount": 2500, "category": "Biaya Bank", "note": "Biaya Transfer BI-FAST"}, {"date": "2026-11-05", "type": "expense", "amount": 10000, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-05", "type": "expense", "amount": 6000, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-05", "type": "expense", "amount": 7900, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-05", "type": "income", "amount": 200000, "category": "Transfer Sendiri", "note": "BI-FAST dr Rek Sendiri (MyBCA)"}, {"date": "2026-11-05", "type": "expense", "amount": 192885, "category": "Jajan", "note": "Wheels Coffee Roasters"}, {"date": "2026-11-06", "type": "income", "amount": 13000, "category": "Transfer Sendiri", "note": "BI-FAST dr Rek Sendiri (MyBCA)"}, {"date": "2026-11-06", "type": "expense", "amount": 27000, "category": "Jajan", "note": "Roti Bakar"}, {"date": "2026-11-06", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-06", "type": "expense", "amount": 25000, "category": "Biaya Bank", "note": "Biaya Kartu ATM"}, {"date": "2026-11-06", "type": "expense", "amount": 50000, "category": "Top Up E-Wallet", "note": "Top Up ShopeePay"}, {"date": "2026-11-06", "type": "expense", "amount": 15000, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-06", "type": "expense", "amount": 10000, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-06", "type": "income", "amount": 400000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-06", "type": "expense", "amount": 393104, "category": "Cicilan & Tagihan", "note": "KreditPintar"}, {"date": "2026-11-06", "type": "income", "amount": 50000, "category": "Transfer Sendiri", "note": "BI-FAST dr Rek Sendiri (MyBCA)"}, {"date": "2026-11-06", "type": "expense", "amount": 4000, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-06", "type": "expense", "amount": 12000, "category": "Transport", "note": "Bensin SPBU"}, {"date": "2026-11-06", "type": "income", "amount": 31000, "category": "Transfer Sendiri", "note": "BI-FAST dr Rek Sendiri (MyBCA)"}, {"date": "2026-11-06", "type": "expense", "amount": 62100, "category": "Kos & Tagihan", "note": "Joia Laundry"}, {"date": "2026-11-06", "type": "income", "amount": 50000, "category": "Transfer Sendiri", "note": "BI-FAST dr Rek Sendiri (MyBCA)"}, {"date": "2026-11-06", "type": "expense", "amount": 19600, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-07", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-07", "type": "expense", "amount": 25500, "category": "Belanja", "note": "Toko Anugrah"}, {"date": "2026-11-07", "type": "income", "amount": 130000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-07", "type": "expense", "amount": 40000, "category": "Transfer Keluar", "note": "Transfer ke Andia Nugraha"}, {"date": "2026-11-07", "type": "expense", "amount": 36000, "category": "Makan", "note": "Bubur Ayam"}, {"date": "2026-11-07", "type": "expense", "amount": 72000, "category": "Jajan", "note": "Brownies Tjihapit"}, {"date": "2026-11-07", "type": "expense", "amount": 30000, "category": "Jajan", "note": "Brownies Tjihapit"}, {"date": "2026-11-07", "type": "income", "amount": 250000, "category": "Transfer Sendiri", "note": "BI-FAST dr Rek Sendiri (MyBCA)"}, {"date": "2026-11-07", "type": "expense", "amount": 165165, "category": "Makan", "note": "2C Two Cent"}, {"date": "2026-11-07", "type": "expense", "amount": 12000, "category": "Jajan", "note": "Brigina / Konter"}, {"date": "2026-11-07", "type": "expense", "amount": 54969, "category": "Belanja", "note": "Yomart"}, {"date": "2026-11-07", "type": "expense", "amount": 32000, "category": "Makan", "note": "Sunny Chicken"}, {"date": "2026-11-07", "type": "expense", "amount": 50500, "category": "Belanja", "note": "Toko Anugrah"}, {"date": "2026-11-07", "type": "income", "amount": 200000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-07", "type": "expense", "amount": 25000, "category": "Transport", "note": "Bensin SPBU"}, {"date": "2026-11-08", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-08", "type": "expense", "amount": 6000, "category": "Makan", "note": "Warung"}, {"date": "2026-11-08", "type": "expense", "amount": 150000, "category": "Transfer Sendiri", "note": "BI-FAST ke Rek Sendiri (MyBCA)"}, {"date": "2026-11-08", "type": "expense", "amount": 2500, "category": "Biaya Bank", "note": "Biaya Transfer BI-FAST"}, {"date": "2026-11-08", "type": "expense", "amount": 50000, "category": "Makan", "note": "GrabFood"}, {"date": "2026-11-08", "type": "expense", "amount": 33000, "category": "Makan", "note": "GrabFood"}, {"date": "2026-11-08", "type": "income", "amount": 50000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-08", "type": "income", "amount": 450000, "category": "Transfer Sendiri", "note": "BI-FAST dr Rek Sendiri (MyBCA)"}, {"date": "2026-11-08", "type": "expense", "amount": 10000, "category": "Transport", "note": "Top Up Flazz BCA"}, {"date": "2026-11-08", "type": "expense", "amount": 82500, "category": "Jajan", "note": "Dunkin' Donuts"}, {"date": "2026-11-08", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-08", "type": "expense", "amount": 5000, "category": "Jajan", "note": "Cakue Mini"}, {"date": "2026-11-08", "type": "expense", "amount": 10000, "category": "Lainnya", "note": "Persembahan / GBI Barana"}, {"date": "2026-11-08", "type": "expense", "amount": 146685, "category": "Jajan", "note": "Wheels Coffee Roasters"}, {"date": "2026-11-09", "type": "expense", "amount": 3000, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-09", "type": "income", "amount": 70000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-09", "type": "expense", "amount": 10000, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-09", "type": "income", "amount": 130000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-09", "type": "expense", "amount": 202298, "category": "Belanja", "note": "Tokopedia"}, {"date": "2026-11-09", "type": "expense", "amount": 33500, "category": "Makan", "note": "GrabFood"}, {"date": "2026-11-09", "type": "expense", "amount": 14500, "category": "Makan", "note": "McDonald's"}, {"date": "2026-11-10", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-10", "type": "expense", "amount": 10000, "category": "Transport", "note": "Top Up Flazz BCA"}, {"date": "2026-11-10", "type": "expense", "amount": 10000, "category": "Transport", "note": "Top Up Flazz BCA"}, {"date": "2026-11-10", "type": "expense", "amount": 12000, "category": "Transport", "note": "Bensin SPBU"}, {"date": "2026-11-10", "type": "expense", "amount": 40700, "category": "Makan", "note": "SSB Hj Hesti"}, {"date": "2026-11-10", "type": "expense", "amount": 2000, "category": "Belanja", "note": "Kios"}, {"date": "2026-11-11", "type": "expense", "amount": 24000, "category": "Jajan", "note": "Brigina / Konter"}, {"date": "2026-11-11", "type": "expense", "amount": 6000, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-11", "type": "income", "amount": 50000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-11", "type": "expense", "amount": 8000, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-11", "type": "expense", "amount": 10000, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-11", "type": "expense", "amount": 36000, "category": "Belanja", "note": "Warung Madura"}, {"date": "2026-11-12", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-12", "type": "expense", "amount": 5000, "category": "Jajan", "note": "Cimol Asgar"}, {"date": "2026-11-12", "type": "expense", "amount": 9000, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-12", "type": "expense", "amount": 6900, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-12", "type": "expense", "amount": 4900, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-12", "type": "expense", "amount": 11200, "category": "Jajan", "note": "Rammona Bakery"}, {"date": "2026-11-13", "type": "expense", "amount": 48000, "category": "Transfer Keluar", "note": "Transfer ke Pemi Apriaturatin"}, {"date": "2026-11-13", "type": "income", "amount": 150000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-13", "type": "expense", "amount": 24000, "category": "Jajan", "note": "Brigina / Konter"}, {"date": "2026-11-13", "type": "expense", "amount": 22000, "category": "Makan", "note": "Juragan Ikan"}, {"date": "2026-11-13", "type": "expense", "amount": 6600, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-13", "type": "expense", "amount": 13400, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-13", "type": "expense", "amount": 10500, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-13", "type": "expense", "amount": 10000, "category": "Makan", "note": "Warung Lalapan"}, {"date": "2026-11-13", "type": "expense", "amount": 30575, "category": "Makan", "note": "GrabFood"}, {"date": "2026-11-14", "type": "expense", "amount": 12000, "category": "Transfer Keluar", "note": "Transfer ke Pemi Apriaturatin"}, {"date": "2026-11-14", "type": "expense", "amount": 50500, "category": "Belanja", "note": "Toko Anugrah"}, {"date": "2026-11-14", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-14", "type": "expense", "amount": 27000, "category": "Makan", "note": "Dimsum Mentai"}, {"date": "2026-11-14", "type": "expense", "amount": 28282, "category": "Belanja", "note": "Yomart"}, {"date": "2026-11-14", "type": "expense", "amount": 20000, "category": "Makan", "note": "Kedai"}, {"date": "2026-11-15", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-15", "type": "expense", "amount": 41800, "category": "Makan", "note": "SSB Hj Hesti"}, {"date": "2026-11-15", "type": "expense", "amount": 79000, "category": "Jajan", "note": "Sour Sally"}, {"date": "2026-11-15", "type": "expense", "amount": 23562, "category": "Jajan", "note": "Belgian Wafel"}, {"date": "2026-11-15", "type": "expense", "amount": 23562, "category": "Jajan", "note": "Belgian Wafel"}, {"date": "2026-11-15", "type": "expense", "amount": 10000, "category": "Transport", "note": "Top Up Flazz BCA"}, {"date": "2026-11-16", "type": "expense", "amount": 27000, "category": "Jajan", "note": "Roti Bakar"}, {"date": "2026-11-16", "type": "expense", "amount": 30500, "category": "Belanja", "note": "Toko Anugrah"}, {"date": "2026-11-16", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-16", "type": "expense", "amount": 14000, "category": "Makan", "note": "Juragan Ikan"}, {"date": "2026-11-16", "type": "expense", "amount": 8000, "category": "Makan", "note": "Warung Lalapan"}, {"date": "2026-11-16", "type": "expense", "amount": 5700, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-16", "type": "expense", "amount": 4000, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-16", "type": "expense", "amount": 40700, "category": "Makan", "note": "SSB"}, {"date": "2026-11-16", "type": "expense", "amount": 2000, "category": "Belanja", "note": "Kios"}, {"date": "2026-11-17", "type": "expense", "amount": 47000, "category": "Transfer Keluar", "note": "Transfer ke Pemi Apriaturatin"}, {"date": "2026-11-17", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-17", "type": "expense", "amount": 24000, "category": "Jajan", "note": "Brigina / Konter"}, {"date": "2026-11-17", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-17", "type": "income", "amount": 600000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-17", "type": "expense", "amount": 481000, "category": "Cicilan & Tagihan", "note": "SPinjam"}, {"date": "2026-11-17", "type": "expense", "amount": 8000, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-17", "type": "expense", "amount": 11400, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-17", "type": "expense", "amount": 13900, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-17", "type": "expense", "amount": 40700, "category": "Makan", "note": "SSB Cabang"}, {"date": "2026-11-17", "type": "expense", "amount": 135000, "category": "Jajan", "note": "Tiramisusu by Choco"}, {"date": "2026-11-17", "type": "expense", "amount": 10000, "category": "Jajan", "note": "Eta Yulia"}, {"date": "2026-11-18", "type": "expense", "amount": 38900, "category": "Hiburan & Lain", "note": "Photomatic"}, {"date": "2026-11-18", "type": "expense", "amount": 35400, "category": "Hiburan & Lain", "note": "Snapmanner"}, {"date": "2026-11-18", "type": "expense", "amount": 50000, "category": "Belanja", "note": "Toko Anugrah"}, {"date": "2026-11-18", "type": "expense", "amount": 27500, "category": "Makan", "note": "SSB Cabang"}, {"date": "2026-11-18", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-18", "type": "expense", "amount": 30000, "category": "Jajan", "note": "J.CO Donuts"}, {"date": "2026-11-18", "type": "expense", "amount": 16600, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-18", "type": "expense", "amount": 5500, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-18", "type": "income", "amount": 50000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-18", "type": "expense", "amount": 30000, "category": "Transport", "note": "Bensin SPBU"}, {"date": "2026-11-18", "type": "expense", "amount": 59500, "category": "Makan", "note": "Warung Nasi"}, {"date": "2026-11-18", "type": "expense", "amount": 3000, "category": "Makan", "note": "Warung Lalapan"}, {"date": "2026-11-19", "type": "expense", "amount": 47000, "category": "Jajan", "note": "Kopi Romantis"}, {"date": "2026-11-19", "type": "expense", "amount": 20000, "category": "Jajan", "note": "Kopi Romantis"}, {"date": "2026-11-19", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-19", "type": "expense", "amount": 5700, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-19", "type": "expense", "amount": 50000, "category": "Makan", "note": "Ayam Geprek"}, {"date": "2026-11-19", "type": "expense", "amount": 50500, "category": "Belanja", "note": "Toko Anugrah"}, {"date": "2026-11-20", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-20", "type": "expense", "amount": 11000, "category": "Jajan", "note": "Rammona Bakery"}, {"date": "2026-11-20", "type": "expense", "amount": 8000, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-20", "type": "expense", "amount": 5700, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-20", "type": "income", "amount": 50000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-20", "type": "expense", "amount": 5700, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-20", "type": "expense", "amount": 67000, "category": "Makan", "note": "Bebek Item"}, {"date": "2026-11-20", "type": "expense", "amount": 3000, "category": "Makan", "note": "Umak Martabak/Makan"}, {"date": "2026-11-20", "type": "expense", "amount": 20300, "category": "Jajan", "note": "Maison +33"}, {"date": "2026-11-21", "type": "income", "amount": 60000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-21", "type": "expense", "amount": 30000, "category": "Transfer Keluar", "note": "Transfer ke Pemi Apriaturatin"}, {"date": "2026-11-21", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-21", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "BI-FAST dr Danna Carolin"}, {"date": "2026-11-21", "type": "expense", "amount": 49500, "category": "Makan", "note": "Richeese Factory"}, {"date": "2026-11-21", "type": "expense", "amount": 122400, "category": "Makan", "note": "Waroeng Ethnic"}, {"date": "2026-11-21", "type": "expense", "amount": 22000, "category": "Jajan", "note": "Kopi Mandja"}, {"date": "2026-11-21", "type": "expense", "amount": 25500, "category": "Belanja", "note": "Toko Anugrah"}, {"date": "2026-11-21", "type": "expense", "amount": 12000, "category": "Jajan", "note": "Brigina / Konter"}, {"date": "2026-11-21", "type": "income", "amount": 200000, "category": "Transfer Masuk", "note": "Transfer dr Dionisius Adriel"}, {"date": "2026-11-21", "type": "expense", "amount": 41800, "category": "Makan", "note": "SSB"}, {"date": "2026-11-21", "type": "expense", "amount": 40425, "category": "Jajan", "note": "Aruto Cafe"}, {"date": "2026-11-21", "type": "expense", "amount": 27000, "category": "Jajan", "note": "Roti Bakar"}, {"date": "2026-11-22", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-22", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Sudra Heroin"}, {"date": "2026-11-22", "type": "expense", "amount": 200000, "category": "Transfer Keluar", "note": "Transfer ke Dionisius Adriel"}, {"date": "2026-11-22", "type": "expense", "amount": 10000, "category": "Jajan", "note": "Cakue Mini"}, {"date": "2026-11-22", "type": "expense", "amount": 15834, "category": "Belanja", "note": "Yomart"}, {"date": "2026-11-22", "type": "expense", "amount": 18000, "category": "Kos & Tagihan", "note": "Pulsa/Paket Smartfren"}, {"date": "2026-11-22", "type": "expense", "amount": 20000, "category": "Makan", "note": "Kedai"}, {"date": "2026-11-23", "type": "income", "amount": 100000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-24", "type": "income", "amount": 50000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-24", "type": "expense", "amount": 3500, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-24", "type": "expense", "amount": 11099, "category": "Kos & Tagihan", "note": "Rumahweb (Domain/Hosting)"}, {"date": "2026-11-24", "type": "expense", "amount": 14500, "category": "Jajan", "note": "Rammona Bakery"}, {"date": "2026-11-24", "type": "expense", "amount": 15000, "category": "Kos & Tagihan", "note": "Pulsa/Paket Telkomsel"}, {"date": "2026-11-24", "type": "income", "amount": 20000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-25", "type": "expense", "amount": 43500, "category": "Makan", "note": "Richeese Factory"}, {"date": "2026-11-25", "type": "income", "amount": 2240000, "category": "Gaji", "note": "Switching Masuk (Gaji/DR 008)"}, {"date": "2026-11-25", "type": "expense", "amount": 50000, "category": "Transfer Keluar", "note": "Transfer ke Sudra Heroin"}, {"date": "2026-11-25", "type": "expense", "amount": 197490, "category": "Cicilan & Tagihan", "note": "Atome"}, {"date": "2026-11-25", "type": "expense", "amount": 15000, "category": "Transport", "note": "Bensin SPBU"}, {"date": "2026-11-25", "type": "expense", "amount": 25000, "category": "Transport", "note": "Bensin SPBU"}, {"date": "2026-11-25", "type": "expense", "amount": 300000, "category": "Transfer Keluar", "note": "Transfer ke Julius Johan Allag"}, {"date": "2026-11-26", "type": "expense", "amount": 42000, "category": "Transfer Keluar", "note": "Transfer ke Pemi Apriaturatin"}, {"date": "2026-11-26", "type": "expense", "amount": 21000, "category": "Belanja", "note": "Indomaret"}, {"date": "2026-11-26", "type": "expense", "amount": 27800, "category": "Jajan", "note": "Rammona Bakery"}, {"date": "2026-11-26", "type": "expense", "amount": 10000, "category": "Transport", "note": "Bensin SPBU"}, {"date": "2026-11-27", "type": "expense", "amount": 100000, "category": "Transfer Keluar", "note": "Transfer ke Julius Johan Allag"}, {"date": "2026-11-27", "type": "expense", "amount": 10900, "category": "Belanja", "note": "Indomaret"}, {"date": "2026-11-27", "type": "expense", "amount": 9200, "category": "Belanja", "note": "Alfamart"}, {"date": "2026-11-27", "type": "expense", "amount": 36000, "category": "Makan", "note": "Ayam Bakar KQ-5"}, {"date": "2026-11-27", "type": "expense", "amount": 10000, "category": "Transport", "note": "Bensin SPBU"}, {"date": "2026-11-27", "type": "expense", "amount": 82500, "category": "Makan", "note": "Lamama"}, {"date": "2026-11-28", "type": "expense", "amount": 400000, "category": "Top Up E-Wallet", "note": "Top Up DANA"}, {"date": "2026-11-28", "type": "income", "amount": 2000000, "category": "Gaji", "note": "Transfer dr Achmadwah / Alto Network"}, {"date": "2026-11-28", "type": "expense", "amount": 1500000, "category": "Transfer Keluar", "note": "Transfer ke Julius Johan Allag"}, {"date": "2026-11-28", "type": "expense", "amount": 50000, "category": "Transfer Keluar", "note": "Transfer ke Sudra Heroin"}, {"date": "2026-11-28", "type": "income", "amount": 50000, "category": "Transfer Masuk", "note": "Transfer dr Julius Johan Allag"}, {"date": "2026-11-28", "type": "expense", "amount": 89700, "category": "Makan", "note": "Yamcha"}, {"date": "2026-11-28", "type": "expense", "amount": 79000, "category": "Jajan", "note": "Sour Sally"}, {"date": "2026-11-28", "type": "expense", "amount": 60500, "category": "Jajan", "note": "Croco 23 Paskal"}, {"date": "2026-11-28", "type": "expense", "amount": 8000, "category": "Belanja", "note": "Stroberi"}, {"date": "2026-11-28", "type": "expense", "amount": 10000, "category": "Transport", "note": "Top Up Flazz BCA"}, {"date": "2026-11-28", "type": "expense", "amount": 5000, "category": "Transport", "note": "Parkir (King Valet)"}, {"date": "2026-11-29", "type": "expense", "amount": 48592, "category": "Kos & Tagihan", "note": "Mola Laundry"}, {"date": "2026-11-29", "type": "expense", "amount": 95000, "category": "Jajan", "note": "Bakery Rumah"}, {"date": "2026-11-29", "type": "expense", "amount": 38000, "category": "Belanja", "note": "Tokopedia"}, {"date": "2026-11-29", "type": "expense", "amount": 30000, "category": "Transfer Keluar", "note": "Transfer ke Oktavianto"}, {"date": "2026-11-29", "type": "expense", "amount": 20000, "category": "Jajan", "note": "Fathian Juice"}, {"date": "2026-11-29", "type": "expense", "amount": 16000, "category": "Belanja", "note": "Jaya Abadi"}, {"date": "2026-11-29", "type": "expense", "amount": 100000, "category": "Tarik Tunai", "note": "Tarik Tunai ATM"}, {"date": "2026-11-29", "type": "expense", "amount": 29000, "category": "Belanja", "note": "Circle K"}, {"date": "2026-11-29", "type": "expense", "amount": 50000, "category": "Makan", "note": "Ayam Geprek"}, {"date": "2026-11-29", "type": "expense", "amount": 18000, "category": "Belanja", "note": "Circle K"}, {"date": "2026-11-30", "type": "expense", "amount": 20000, "category": "Top Up E-Wallet", "note": "Top Up ShopeePay"}, {"date": "2026-11-30", "type": "expense", "amount": 51000, "category": "Top Up E-Wallet", "note": "Top Up ShopeePay"}, {"date": "2026-11-30", "type": "expense", "amount": 10000, "category": "Top Up E-Wallet", "note": "Top Up ShopeePay"}, {"date": "2026-11-30", "type": "expense", "amount": 50000, "category": "Top Up E-Wallet", "note": "Top Up ShopeePay"}, {"date": "2026-11-30", "type": "expense", "amount": 10000, "category": "Kos & Tagihan", "note": "Pulsa/Paket Smartfren"}, {"date": "2026-11-30", "type": "expense", "amount": 131500, "category": "Makan", "note": "Sop Burtok"}, {"date": "2026-11-30", "type": "expense", "amount": 79000, "category": "Jajan", "note": "Sour Sally"}, {"date": "2026-11-30", "type": "expense", "amount": 24000, "category": "Jajan", "note": "Fore Coffee"}, {"date": "2026-11-30", "type": "expense", "amount": 10000, "category": "Transport", "note": "Top Up Flazz BCA"}, {"date": "2026-11-30", "type": "expense", "amount": 14000, "category": "Kos & Tagihan", "note": "Pulsa/Paket Smartfren"}, {"date": "2026-11-30", "type": "expense", "amount": 10000, "category": "Kos & Tagihan", "note": "Pulsa/Paket Smartfren"}, {"date": "2026-11-30", "type": "income", "amount": 3300000, "category": "Setoran Tunai", "note": "Setoran Tunai CDM"}, {"date": "2026-11-30", "type": "expense", "amount": 3000000, "category": "Transfer Keluar", "note": "Transfer ke Julius Johan Allag"}, {"date": "2026-11-30", "type": "income", "amount": 50000, "category": "Setoran Tunai", "note": "Setoran Tunai CDM"}];
+    let bcaCatMode = "expense";
+    let bcaOpen = false;
+
+    window.toggleBcaSection = () => {
+      bcaOpen = !bcaOpen;
+      document.getElementById("bca-detail-panel").classList.toggle("hidden", !bcaOpen);
+      document.getElementById("bca-toggle-btn").textContent = bcaOpen ? "Tutup" : "Buka Detail";
+      if (bcaOpen) {
+        renderBcaCategories();
+        renderBcaList();
+      }
+    };
+
+    window.setBcaCatMode = (mode) => {
+      bcaCatMode = mode;
+      const expBtn = document.getElementById("bca-cat-exp-btn");
+      const incBtn = document.getElementById("bca-cat-inc-btn");
+      if (mode === "expense") {
+        expBtn.className = "px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-400 font-semibold";
+        incBtn.className = "px-2.5 py-1 rounded-lg text-zinc-400 font-medium";
+      } else {
+        incBtn.className = "px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 font-semibold";
+        expBtn.className = "px-2.5 py-1 rounded-lg text-zinc-400 font-medium";
+      }
+      renderBcaCategories();
+    };
+
+    function renderBcaCategories() {
+      const map = {};
+      let grand = 0;
+      BCA_NOV_2026.forEach((t) => {
+        if (t.type !== bcaCatMode) return;
+        map[t.category] = (map[t.category] || 0) + t.amount;
+        grand += t.amount;
+      });
+      const sorted = Object.entries(map).sort((a, b) => b[1] - a[1]);
+      const lbl = document.getElementById("bca-cat-total-label");
+      if (lbl) lbl.textContent = fmtRp(grand);
+
+      const barColor = bcaCatMode === "expense" ? "bg-rose-500/80" : "bg-emerald-500/80";
+      const container = document.getElementById("bca-category-bars");
+      if (!container) return;
+      container.innerHTML = sorted.map(([cat, total]) => {
+        const pct = grand > 0 ? Math.max(2, Math.round((total / grand) * 100)) : 0;
+        return `
+          <div class="space-y-0.5 text-[10px]">
+            <div class="flex items-center justify-between">
+              <span class="text-zinc-300 font-medium">${escapeHTML(cat)}</span>
+              <span class="text-zinc-400 tabular-nums bca-maskable ${isPrivacyMasked ? 'masked-blur' : ''}">${fmtRp(total)} (${pct}%)</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-zinc-950 overflow-hidden">
+              <div class="h-full rounded-full ${barColor}" style="width: ${pct}%"></div>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    window.renderBcaList = () => {
+      const q = (document.getElementById("bca-search-input")?.value || "").trim().toLowerCase();
+      const tf = document.getElementById("bca-type-filter")?.value || "all";
+      const filtered = BCA_NOV_2026.filter((t) => {
+        if (tf !== "all" && t.type !== tf) return false;
+        if (q) {
+          const hay = `${t.note} ${t.category} ${t.date}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      const listEl = document.getElementById("bca-tx-list");
+      if (!listEl) return;
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<p class="text-center text-[10px] text-zinc-500 py-3">Tidak ada transaksi cocok.</p>`;
+        return;
+      }
+      listEl.innerHTML = filtered.map((t) => {
+        const isInc = t.type === "income";
+        return `
+          <div class="bg-zinc-950/80 border border-white/5 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+            <div class="min-w-0">
+              <p class="font-medium text-zinc-100 truncate">${escapeHTML(t.note)}</p>
+              <p class="text-[9px] text-zinc-500">${t.date} • ${escapeHTML(t.category)}</p>
+            </div>
+            <span class="font-semibold tabular-nums shrink-0 ${isInc ? 'text-emerald-400' : 'text-rose-400'} bca-maskable ${isPrivacyMasked ? 'masked-blur' : ''}">
+              ${isInc ? '+' : '-'}${fmtRp(t.amount)}
+            </span>
+          </div>`;
+      }).join("");
+    };
+
+    function updateBcaImportBtnState() {
+      const btn = document.getElementById("btn-import-bca-nov");
+      if (!btn) return;
+      if (localStorage.getItem("delive_bca_nov_2026_imported") === "true") {
+        btn.textContent = "✓ Mutasi Nov 2026 Sudah Di-import (Klik untuk Ulangi)";
+        btn.className = "flex-1 bg-zinc-800 hover:bg-zinc-700 text-emerald-400 border border-emerald-500/30 font-semibold text-[11px] py-2 rounded-xl transition active:scale-95";
+      }
+    }
+
+    window.importBcaNovemberToSupabase = async () => {
+      if (!currentUser) { openLoginModal(); return; }
+      const already = localStorage.getItem("delive_bca_nov_2026_imported") === "true";
+      if (!confirm(already
+        ? "Mutasi November 2026 pernah di-import di perangkat ini. Tetap masukkan lagi?"
+        : "Import semua 236 transaksi BCA November 2026 ke akun delive di Supabase?"
+      )) return;
+
+      const btn = document.getElementById("btn-import-bca-nov");
+      const statusEl = document.getElementById("bca-import-status");
+      btn.disabled = true;
+      statusEl.classList.remove("hidden");
+
+      const rows = BCA_NOV_2026.map((t) => ({
+        user_id: currentUser.id,
+        type: t.type,
+        amount: t.amount,
+        category: t.category,
+        note: t.note,
+        created_at: new Date(`${t.date}T12:00:00+07:00`).toISOString()
+      }));
+
+      const BATCH = 50;
+      let inserted = 0;
+      try {
+        for (let i = 0; i < rows.length; i += BATCH) {
+          const chunk = rows.slice(i, i + BATCH);
+          statusEl.textContent = `Mengimpor ${i + 1}–${Math.min(i + BATCH, rows.length)} dari ${rows.length} transaksi...`;
+          const { error } = await db.from("transactions").insert(chunk);
+          if (error) throw error;
+          inserted += chunk.length;
+        }
+        localStorage.setItem("delive_bca_nov_2026_imported", "true");
+        statusEl.textContent = `✓ Berhasil mengimpor ${inserted} transaksi ke Supabase.`;
+        statusEl.className = "text-[10px] text-center text-emerald-400";
+        showToast("236 transaksi Nov 2026 di-import!");
+        await loadTransactions();
+      } catch (err) {
+        statusEl.textContent = `Gagal di transaksi ke-${inserted + 1}: ${err.message}`;
+        statusEl.className = "text-[10px] text-center text-rose-400";
+      } finally {
+        btn.disabled = false;
+        updateBcaImportBtnState();
+      }
+    };
+
+    updateBcaImportBtnState();
     renderQuickChips();
     init();
   </script>
