@@ -233,8 +233,6 @@
       <div class="rounded-3xl p-5 bg-gradient-to-br from-zinc-900 via-[#17171c] to-zinc-900 border border-white/10 text-center space-y-3 shadow-lg">
         <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-zinc-950/70 border border-white/10 text-[10px] text-zinc-400">
           <span>Shift 09:00 – 17:00</span>
-          <span>•</span>
-          <span class="text-amber-400">Toleransi s/d 10:30</span>
         </div>
         <div id="live-clock" class="text-4xl font-bold tracking-tight tabular-nums text-white">00:00:00</div>
         <p id="today-attendance-status" class="text-xs text-zinc-300 font-medium">Belum absen hari ini</p>
@@ -337,7 +335,7 @@
 
         <!-- Info Gajian & Cairkan Gaji -->
         <div class="flex items-center justify-between pt-2 border-t border-white/5 text-[10px]">
-          <span class="text-zinc-500">Info: Telat &gt;10:30: <strong id="sum-late" class="text-amber-400">0×</strong> • Libur nasional tetap dibayar</span>
+          <span class="text-zinc-500">Libur nasional tetap dibayar</span>
           <span id="payday-countdown" class="text-zinc-400 font-medium">Gajian tgl 25</span>
         </div>
       </div>
@@ -572,7 +570,6 @@
     const DAILY_SALARY_RATE = Math.ceil(MAX_MONTHLY_SALARY / 22 / 1000) * 1000; // Rp 160.000
     const CUTOFF_DAY = 21;
     const PAYDAY = 25;
-    const LATE_TOLERANCE_MINUTES = 10 * 60 + 30; // 10:30
     const PUBLIC_HOLIDAYS = ["2026-12-25", "2027-01-01"];
 
     let currentUser = null;
@@ -631,14 +628,13 @@
       const totalWeekdays = countWeekdaysInRange(cycle.start, cycle.end);
       const cycleAtt = allAttendance.filter((a) => a.date >= cycle.startISO && a.date <= cycle.endISO);
 
-      let cHadir = 0, cWfh = 0, cIzin = 0, cSakit = 0, cLate = 0, cHoliday = 0;
+      let cHadir = 0, cWfh = 0, cIzin = 0, cSakit = 0, cHoliday = 0;
       const recordedDates = new Set();
 
       cycleAtt.forEach((a) => {
         recordedDates.add(a.date);
         if (a.status === "Hadir") {
           cHadir++;
-          if (isLateArrival(a.clock_in)) cLate++;
         } else if (a.status === "WFH") {
           cWfh++;
         } else if (a.status === "Libur Nasional") {
@@ -661,7 +657,7 @@
       const paidDays = cHadir + cWfh + cHoliday;
       const estSalary = Math.min(MAX_MONTHLY_SALARY, paidDays * DAILY_SALARY_RATE);
       const label = `${cycle.start.toLocaleDateString("id-ID", { day: "numeric", month: "short" })} – ${cycle.end.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}`;
-      return { cycle, cycleAtt, totalWeekdays, cHadir, cWfh, cIzin, cSakit, cLate, cHoliday, paidDays, estSalary, label };
+      return { cycle, cycleAtt, totalWeekdays, cHadir, cWfh, cIzin, cSakit, cHoliday, paidDays, estSalary, label };
     }
 
     window.shiftAttCycle = (delta, reset = false) => {
@@ -703,13 +699,6 @@
       return new Date(y, m - 1, d).toLocaleDateString("id-ID", {
         weekday: "long", day: "numeric", month: "short", year: "numeric"
       });
-    }
-
-    function isLateArrival(clockInStr) {
-      if (!clockInStr) return false;
-      const parts = clockInStr.split(":").map(Number);
-      if (parts.length < 2) return false;
-      return (parts[0] * 60 + parts[1]) > LATE_TOLERANCE_MINUTES;
     }
 
     function showToast(msg) {
@@ -1242,12 +1231,8 @@
         const cin = todayRec.clock_in ? `Masuk ${todayRec.clock_in.slice(0, 5)}` : "";
         const cout = todayRec.clock_out ? ` • Pulang ${todayRec.clock_out.slice(0, 5)}` : "";
         statusEl.textContent = `${todayRec.status} ${cin}${cout}`;
-        if (todayRec.status === "Hadir" && isLateArrival(todayRec.clock_in)) {
-          subEl.textContent = "⚠️ Lewat batas toleransi 10:30";
-          subEl.className = "text-[10px] text-amber-400 -mt-2";
-          subEl.classList.remove("hidden");
-        } else if (todayRec.status === "Hadir" && todayRec.clock_in) {
-          subEl.textContent = "✓ Tepat waktu (dalam toleransi 09:00–10:30)";
+        if (todayRec.status === "Hadir" && todayRec.clock_in) {
+          subEl.textContent = "✓ Absen masuk sudah tercatat";
           subEl.className = "text-[10px] text-emerald-400 -mt-2";
           subEl.classList.remove("hidden");
         } else {
@@ -1265,7 +1250,7 @@
       // Hitung siklus cut-off tanggal 21 sesuai selectedCycleOffset
       const cycle = getCycleRange(new Date(), selectedCycleOffset);
       const stats = computeCycleStats(cycle);
-      const { cycleAtt, totalWeekdays, cHadir, cWfh, cIzin, cSakit, cLate, cHoliday, paidDays, estSalary, label: cycleLabel } = stats;
+      const { cycleAtt, totalWeekdays, cHadir, cWfh, cIzin, cSakit, cHoliday, paidDays, estSalary, label: cycleLabel } = stats;
       const progressPct = totalWeekdays > 0 ? Math.min(100, Math.round((paidDays / totalWeekdays) * 100)) : 0;
 
       document.getElementById("prorata-period-label").textContent = `Siklus: ${cycleLabel}`;
@@ -1288,7 +1273,6 @@
       document.getElementById("sum-holiday").textContent = cHoliday;
       document.getElementById("sum-izin").textContent = cIzin;
       document.getElementById("sum-sakit").textContent = cSakit;
-      document.getElementById("sum-late").textContent = `${cLate}×`;
       document.getElementById("prorata-save-display").textContent = fmtRp(estSalary * 0.2);
       document.getElementById("prorata-spend-display").textContent = fmtRp(estSalary * 0.8);
 
@@ -1350,13 +1334,10 @@
           : a.status === "Libur Nasional" ? "text-indigo-400"
           : a.status === "Sakit" ? "text-rose-400"
           : "text-amber-400";
-        const lateTag = (a.status === "Hadir" && isLateArrival(a.clock_in))
-          ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 text-[9px] font-semibold">Telat</span>`
-          : "";
         return `
           <div class="card rounded-2xl px-4 py-3 flex items-center justify-between text-xs">
             <div>
-              <p class="font-semibold text-zinc-100">${escapeHTML(formatFullDayDateID(a.date))} ${lateTag}</p>
+              <p class="font-semibold text-zinc-100">${escapeHTML(formatFullDayDateID(a.date))}</p>
               <p class="text-[10px] text-zinc-400 mt-0.5">
                 ${a.date}${a.clock_in ? ` • In ${a.clock_in.slice(0, 5)}` : ""}${a.clock_out ? ` • Out ${a.clock_out.slice(0, 5)}` : ""}
               </p>
