@@ -84,11 +84,11 @@
     </div>
 
     <!-- ===================================== -->
-    <!-- TAB 1: KEUANGAN (DEFAULT AGAR CEPAT)  -->
+    <!-- TAB 1: KEUANGAN                       -->
     <!-- ===================================== -->
     <section id="tab-finance" class="space-y-4 fade-up">
 
-      <!-- Kartu Saldo Utama + Tombol Sesuaikan Saldo -->
+      <!-- Kartu Saldo Utama + Sparkline + Tombol Sesuaikan Saldo -->
       <div class="rounded-3xl p-5 bg-gradient-to-br from-zinc-900 via-[#17171c] to-zinc-900 border border-white/10 space-y-4 shadow-lg">
         <div class="flex items-start justify-between gap-2">
           <div>
@@ -104,6 +104,15 @@
           >
             ⚖️ Sesuaikan Saldo
           </button>
+        </div>
+
+        <!-- Balance Sparkline (Tren Saldo) -->
+        <div id="sparkline-wrap" class="pt-0.5">
+          <div class="flex items-center justify-between text-[10px] text-zinc-500 mb-1">
+            <span>Tren Saldo</span>
+            <span id="sparkline-caption">—</span>
+          </div>
+          <svg id="balance-sparkline" viewBox="0 0 300 48" class="w-full h-12 overflow-visible"></svg>
         </div>
 
         <div class="grid grid-cols-2 gap-2.5 pt-1">
@@ -191,6 +200,20 @@
         </button>
       </form>
 
+      <!-- Peta Hari Paling Boros (Day-of-Week Spending Chart) -->
+      <div class="card rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-semibold text-zinc-200">Peta Hari Paling Boros</p>
+            <p class="text-[10px] text-zinc-500">Total pengeluaran per hari (siklus ini)</p>
+          </div>
+          <span id="peak-day-badge" class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 text-[10px] font-semibold">
+            —
+          </span>
+        </div>
+        <div id="dow-chart" class="grid grid-cols-7 gap-1.5 items-end h-24 pt-2"></div>
+      </div>
+
       <!-- Riwayat Transaksi -->
       <div class="space-y-2">
         <div class="flex items-center justify-between px-0.5">
@@ -202,17 +225,22 @@
     </section>
 
     <!-- ===================================== -->
-    <!-- TAB 2: ABSENSI & GAJI PRORATA         -->
+    <!-- TAB 2: ABSENSI & GAJI PRORATA LENGKAP -->
     <!-- ===================================== -->
     <section id="tab-attendance" class="hidden space-y-4 fade-up">
 
       <!-- Jam Live & Tombol Clock In / Out -->
-      <div class="rounded-3xl p-5 bg-gradient-to-br from-zinc-900 via-[#17171c] to-zinc-900 border border-white/10 text-center space-y-3">
-        <p class="text-[11px] text-zinc-400 font-medium">Jam Kerja 09:00 – 17:00</p>
+      <div class="rounded-3xl p-5 bg-gradient-to-br from-zinc-900 via-[#17171c] to-zinc-900 border border-white/10 text-center space-y-3 shadow-lg">
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-zinc-950/70 border border-white/10 text-[10px] text-zinc-400">
+          <span>Shift 09:00 – 17:00</span>
+          <span>•</span>
+          <span class="text-amber-400">Toleransi s/d 10:30</span>
+        </div>
         <div id="live-clock" class="text-4xl font-bold tracking-tight tabular-nums text-white">00:00:00</div>
-        <p id="today-attendance-status" class="text-xs text-zinc-400">Belum absen hari ini</p>
+        <p id="today-attendance-status" class="text-xs text-zinc-300 font-medium">Belum absen hari ini</p>
+        <p id="today-attendance-sub" class="text-[10px] text-zinc-500 -mt-2 hidden"></p>
 
-        <div class="grid grid-cols-2 gap-2.5 pt-2">
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
           <button onclick="recordAttendance('Hadir', 'clock_in')" id="btn-clock-in"
             class="bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-xs py-3 rounded-2xl transition active:scale-95">
             Clock In
@@ -223,28 +251,61 @@
           </button>
         </div>
 
-        <div class="grid grid-cols-3 gap-2 pt-1 text-[11px]">
+        <div class="grid grid-cols-4 gap-1.5 pt-1 text-[11px]">
           <button onclick="recordAttendance('WFH', 'status')" class="bg-zinc-950 border border-white/10 py-2 rounded-xl text-sky-400 font-medium active:scale-95 transition">WFH</button>
           <button onclick="recordAttendance('Izin', 'status')" class="bg-zinc-950 border border-white/10 py-2 rounded-xl text-amber-400 font-medium active:scale-95 transition">Izin</button>
           <button onclick="recordAttendance('Sakit', 'status')" class="bg-zinc-950 border border-white/10 py-2 rounded-xl text-rose-400 font-medium active:scale-95 transition">Sakit</button>
+          <button onclick="openBackdateModal()" class="bg-zinc-950 border border-amber-500/30 py-2 rounded-xl text-amber-300 font-medium active:scale-95 transition">+ Tgl Lain</button>
         </div>
       </div>
 
-      <!-- Kartu Estimasi Gaji Prorata -->
+      <!-- Kartu Estimasi Gaji Prorata (Cut-off Tanggal 21) -->
       <div class="card rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between">
+        <div class="flex items-start justify-between gap-2">
           <div>
-            <p class="text-[11px] font-semibold text-zinc-400">Estimasi Gaji Prorata</p>
-            <p id="prorata-period-label" class="text-[10px] text-zinc-500">Siklus Cut-off tgl 21</p>
+            <p class="text-[11px] font-semibold text-zinc-200">Estimasi Gaji Prorata</p>
+            <p id="prorata-period-label" class="text-[10px] text-zinc-400 mt-0.5">Siklus Cut-off tgl 21</p>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400 text-[10px] font-semibold">
+          <span class="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400 text-[10px] font-semibold shrink-0">
             Rp 160rb / hari
           </span>
         </div>
 
         <div class="flex items-end justify-between">
           <p id="prorata-salary-display" class="text-2xl font-bold text-emerald-400 tabular-nums">Rp 0</p>
-          <p id="prorata-days-display" class="text-xs text-zinc-300 font-medium">0 hari dibayar</p>
+          <div class="text-right">
+            <p id="prorata-days-display" class="text-xs text-zinc-200 font-semibold">0 hari dibayar</p>
+            <p id="prorata-workdays-total" class="text-[10px] text-zinc-500">dari 0 hari kerja (Sen–Jum)</p>
+          </div>
+        </div>
+
+        <!-- Progress bar siklus hari kerja -->
+        <div class="w-full h-1.5 rounded-full bg-zinc-950 overflow-hidden">
+          <div id="prorata-progress-bar" class="h-full bg-emerald-400 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+
+        <!-- Ringkasan Status dalam Siklus -->
+        <div class="grid grid-cols-5 gap-1.5 pt-1 text-center">
+          <div class="bg-zinc-950/70 border border-white/5 rounded-xl py-2 px-1">
+            <p id="sum-hadir" class="text-xs font-bold text-emerald-400 tabular-nums">0</p>
+            <p class="text-[9px] text-zinc-500">Hadir</p>
+          </div>
+          <div class="bg-zinc-950/70 border border-white/5 rounded-xl py-2 px-1">
+            <p id="sum-wfh" class="text-xs font-bold text-sky-400 tabular-nums">0</p>
+            <p class="text-[9px] text-zinc-500">WFH</p>
+          </div>
+          <div class="bg-zinc-950/70 border border-white/5 rounded-xl py-2 px-1">
+            <p id="sum-holiday" class="text-xs font-bold text-indigo-400 tabular-nums">0</p>
+            <p class="text-[9px] text-zinc-500">Libur</p>
+          </div>
+          <div class="bg-zinc-950/70 border border-white/5 rounded-xl py-2 px-1">
+            <p id="sum-izin" class="text-xs font-bold text-amber-400 tabular-nums">0</p>
+            <p class="text-[9px] text-zinc-500">Izin</p>
+          </div>
+          <div class="bg-zinc-950/70 border border-white/5 rounded-xl py-2 px-1">
+            <p id="sum-sakit" class="text-xs font-bold text-rose-400 tabular-nums">0</p>
+            <p class="text-[9px] text-zinc-500">Sakit</p>
+          </div>
         </div>
 
         <div class="grid grid-cols-2 gap-2 pt-2 border-t border-white/5 text-[11px]">
@@ -257,11 +318,25 @@
             <p id="prorata-spend-display" class="font-semibold tabular-nums text-zinc-200">Rp 0</p>
           </div>
         </div>
+
+        <!-- Info Gajian & Cairkan Gaji -->
+        <div class="flex items-center justify-between pt-2 border-t border-white/5 text-[10px]">
+          <span class="text-zinc-500">Info: Telat &gt;10:30: <strong id="sum-late" class="text-amber-400">0×</strong> • Libur nasional tetap dibayar</span>
+          <span id="payday-countdown" class="text-zinc-400 font-medium">Gajian tgl 25</span>
+        </div>
       </div>
 
-      <!-- Riwayat Absensi -->
+      <!-- Filter Riwayat Absensi -->
       <div class="space-y-2">
-        <p class="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider px-0.5">Riwayat Absensi</p>
+        <div class="flex items-center justify-between px-0.5">
+          <p class="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">Riwayat Absensi</p>
+          <div class="flex items-center gap-1 text-[10px]">
+            <button type="button" id="att-filter-cycle" onclick="setAttFilter('cycle')"
+              class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-medium">Siklus Ini</button>
+            <button type="button" id="att-filter-all" onclick="setAttFilter('all')"
+              class="px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-white/10">Semua</button>
+          </div>
+        </div>
         <div id="attendance-list" class="space-y-2"></div>
       </div>
     </section>
@@ -373,6 +448,63 @@
   </div>
 
   <!-- ===================================== -->
+  <!-- MODAL: INPUT ABSENSI TANGGAL LAIN     -->
+  <!-- ===================================== -->
+  <div
+    id="backdate-modal"
+    class="hidden fixed inset-0 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-5 z-50"
+  >
+    <div class="bg-zinc-900 text-zinc-100 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 w-full max-w-sm space-y-4 pb-8 sm:pb-5">
+      <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto sm:hidden"></div>
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-semibold">Catat Absensi Tanggal Lain</h3>
+          <p class="text-[11px] text-zinc-400 mt-0.5">Input absen susulan, izin, sakit, atau libur nasional.</p>
+        </div>
+        <button type="button" onclick="closeBackdateModal()" class="w-7 h-7 rounded-full bg-zinc-800 text-zinc-400 flex items-center justify-center">×</button>
+      </div>
+
+      <form id="backdate-form" class="space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-2">
+          <div class="space-y-1">
+            <label class="text-[10px] text-zinc-400">Tanggal</label>
+            <input type="date" id="bd-date" required
+              class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 outline-none focus:border-amber-500" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-[10px] text-zinc-400">Status</label>
+            <select id="bd-status" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 outline-none focus:border-amber-500">
+              <option value="Hadir">Hadir</option>
+              <option value="WFH">WFH</option>
+              <option value="Izin">Izin</option>
+              <option value="Sakit">Sakit</option>
+              <option value="Libur Nasional">Libur Nasional</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div class="space-y-1">
+            <label class="text-[10px] text-zinc-400">Jam Masuk (opsional)</label>
+            <input type="time" id="bd-in"
+              class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 outline-none focus:border-amber-500" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-[10px] text-zinc-400">Jam Pulang (opsional)</label>
+            <input type="time" id="bd-out"
+              class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 outline-none focus:border-amber-500" />
+          </div>
+        </div>
+
+        <button type="submit" id="save-bd-btn"
+          class="w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold py-2.5 rounded-xl transition active:scale-95">
+          Simpan Absensi
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================== -->
   <!-- MODAL: LOGIN SUPABASE                 -->
   <!-- ===================================== -->
   <div id="login-modal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-5 z-50">
@@ -408,8 +540,11 @@
     const SUPABASE_ANON_KEY = "sb_publishable_eYdGqkN36VhhOe4UFCtQxw_L54jXmGi";
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    const DAILY_SALARY_RATE = 160000; // Ceil(3.500.000 / 22 / 1000) * 1000
     const MAX_MONTHLY_SALARY = 3500000;
+    const DAILY_SALARY_RATE = Math.ceil(MAX_MONTHLY_SALARY / 22 / 1000) * 1000; // Rp 160.000
+    const CUTOFF_DAY = 21;
+    const PAYDAY = 25;
+    const LATE_TOLERANCE_MINUTES = 10 * 60 + 30; // 10:30
     const PUBLIC_HOLIDAYS = ["2026-12-25", "2027-01-01"];
 
     let currentUser = null;
@@ -417,16 +552,69 @@
     let allAttendance = [];
     let allTodos = [];
     let currentTxType = "expense";
+    let attFilterMode = "cycle";
     let isPrivacyMasked = localStorage.getItem("delive_privacy") === "true";
 
     const fmtRp = (num) => "Rp " + Math.abs(Math.round(Number(num) || 0)).toLocaleString("id-ID");
-    const todayISO = () => {
-      const d = new Date();
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const fmtCompact = (num) => {
+      const n = Math.abs(num);
+      if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, "") + "jt";
+      if (n >= 1000) return Math.round(n / 1000) + "rb";
+      return String(Math.round(n));
     };
+    const toISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const todayISO = () => toISO(new Date());
     const escapeHTML = (str) => (str || "").replace(/[&<>"']/g, (m) => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     }[m]));
+
+    function getTxDateISO(tx) {
+      if (tx.tx_date) return String(tx.tx_date).slice(0, 10);
+      if (tx.created_at) return String(tx.created_at).slice(0, 10);
+      return todayISO();
+    }
+
+    // Hitung rentang siklus cut-off tanggal 21 (misal: 21 Nov – 20 Des)
+    function getCycleRange(refDate = new Date()) {
+      const y = refDate.getFullYear();
+      const m = refDate.getMonth();
+      const day = refDate.getDate();
+      let start, end;
+      if (day >= CUTOFF_DAY) {
+        start = new Date(y, m, CUTOFF_DAY);
+        end = new Date(y, m + 1, CUTOFF_DAY - 1);
+      } else {
+        start = new Date(y, m - 1, CUTOFF_DAY);
+        end = new Date(y, m, CUTOFF_DAY - 1);
+      }
+      return { start, end, startISO: toISO(start), endISO: toISO(end) };
+    }
+
+    function countWeekdaysInRange(start, end) {
+      let count = 0;
+      const cur = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+      while (cur <= end) {
+        const dow = cur.getDay();
+        if (dow !== 0 && dow !== 6) count++;
+        cur.setDate(cur.getDate() + 1);
+      }
+      return count;
+    }
+
+    function formatShortDateID(iso) {
+      if (!iso) return "";
+      const [y, m, d] = iso.split("-").map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString("id-ID", {
+        weekday: "short", day: "numeric", month: "short"
+      });
+    }
+
+    function isLateArrival(clockInStr) {
+      if (!clockInStr) return false;
+      const parts = clockInStr.split(":").map(Number);
+      if (parts.length < 2) return false;
+      return (parts[0] * 60 + parts[1]) > LATE_TOLERANCE_MINUTES;
+    }
 
     function showToast(msg) {
       const el = document.getElementById("toast");
@@ -533,11 +721,13 @@
       } else {
         authBtn.textContent = "Masuk";
         guestBanner.classList.remove("hidden");
+        renderBalanceSparkline([]);
+        renderDayOfWeekChart([]);
       }
     }
 
     // ==========================================
-    // KEUANGAN
+    // KEUANGAN + SPARKLINE + PETA HARI BOROS
     // ==========================================
     window.setTxType = (type) => {
       currentTxType = type;
@@ -555,8 +745,7 @@
     window.setTxDateOffset = (offsetDays) => {
       const d = new Date();
       d.setDate(d.getDate() + offsetDays);
-      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      document.getElementById("tx-date").value = iso;
+      document.getElementById("tx-date").value = toISO(d);
 
       document.getElementById("tx-date-today").className = offsetDays === 0
         ? "px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-400 font-medium"
@@ -573,10 +762,7 @@
         .select("*")
         .order("created_at", { ascending: false });
 
-      if (error) {
-        console.error(error);
-        return;
-      }
+      if (error) { console.error(error); return; }
       allTransactions = data || [];
       renderFinance();
     }
@@ -588,20 +774,115 @@
       }, 0);
     }
 
+    function renderBalanceSparkline(txs) {
+      const svg = document.getElementById("balance-sparkline");
+      const cap = document.getElementById("sparkline-caption");
+      if (!svg) return;
+
+      if (!txs || txs.length < 2) {
+        svg.innerHTML = `<line x1="0" y1="24" x2="300" y2="24" stroke="rgba(255,255,255,0.1)" stroke-dasharray="4 4" stroke-width="1.5"/>`;
+        cap.textContent = txs && txs.length === 1 ? "Butuh min. 2 transaksi" : "Belum ada data";
+        return;
+      }
+
+      // Hitung saldo berjalan dari transaksi terlama ke terbaru
+      const sorted = [...txs].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      let running = 0;
+      const points = sorted.map((tx) => {
+        const amt = Number(tx.amount) || 0;
+        running += tx.type === "income" ? amt : -amt;
+        return running;
+      });
+      const sliced = points.slice(-20);
+      const minVal = Math.min(...sliced);
+      const maxVal = Math.max(...sliced);
+      const range = maxVal - minVal || 1;
+      const W = 300;
+      const H = 44;
+      const pad = 4;
+
+      const coords = sliced.map((val, i) => {
+        const x = (i / (sliced.length - 1)) * W;
+        const y = H - pad - ((val - minVal) / range) * (H - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      });
+
+      const areaPath = `M 0,${H} L ${coords.join(" L ")} L ${W},${H} Z`;
+      const isUp = sliced[sliced.length - 1] >= sliced[0];
+      const strokeColor = isUp ? "#34d399" : "#f59e0b";
+      const fillColor = isUp ? "rgba(52,211,153,0.18)" : "rgba(245,158,11,0.18)";
+      cap.textContent = `${sliced.length} transaksi terakhir`;
+
+      svg.innerHTML = `
+        <path d="${areaPath}" fill="${fillColor}" />
+        <polyline fill="none" stroke="${strokeColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(" ")}" />
+      `;
+    }
+
+    function renderDayOfWeekChart(cycleTxs) {
+      const container = document.getElementById("dow-chart");
+      const badge = document.getElementById("peak-day-badge");
+      if (!container) return;
+
+      const dayLabels = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+      const totals = [0, 0, 0, 0, 0, 0, 0];
+
+      cycleTxs.forEach((tx) => {
+        if (tx.type !== "expense") return;
+        const iso = getTxDateISO(tx);
+        const [y, m, d] = iso.split("-").map(Number);
+        const jsDay = new Date(y, m - 1, d).getDay(); // 0=Min..6=Sab
+        const idx = jsDay === 0 ? 6 : jsDay - 1;
+        totals[idx] += Number(tx.amount) || 0;
+      });
+
+      const maxVal = Math.max(...totals);
+      const peakIdx = maxVal > 0 ? totals.indexOf(maxVal) : -1;
+      badge.textContent = peakIdx >= 0 ? `Puncak: ${dayLabels[peakIdx]}` : "Belum ada";
+
+      container.innerHTML = totals.map((val, i) => {
+        const pct = maxVal > 0 ? Math.max(val > 0 ? 12 : 4, Math.round((val / maxVal) * 100)) : 4;
+        const isPeak = i === peakIdx && val > 0;
+        return `
+          <div class="flex flex-col items-center justify-end gap-1 h-full">
+            <span class="text-[9px] tabular-nums ${isPeak ? "text-rose-400 font-semibold" : "text-zinc-500"}">
+              ${val > 0 ? fmtCompact(val) : ""}
+            </span>
+            <div class="w-full max-w-[26px] h-14 bg-zinc-950 rounded-lg flex items-end overflow-hidden border border-white/5">
+              <div class="w-full rounded-t-md transition-all duration-300 ${isPeak ? "bg-rose-500" : val > 0 ? "bg-amber-500/70" : "bg-zinc-800"}"
+                style="height: ${pct}%"></div>
+            </div>
+            <span class="text-[10px] ${isPeak ? "text-zinc-100 font-semibold" : "text-zinc-500"}">${dayLabels[i]}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
     function renderFinance() {
-      let income = 0;
-      let expense = 0;
+      const cycle = getCycleRange();
+      let totalBalance = 0;
+      let cycleIncome = 0;
+      let cycleExpense = 0;
+      const cycleTxs = [];
+
       allTransactions.forEach((tx) => {
         const amt = Number(tx.amount) || 0;
-        if (tx.type === "income") income += amt;
-        else expense += amt;
+        totalBalance += tx.type === "income" ? amt : -amt;
+        const iso = getTxDateISO(tx);
+        if (iso >= cycle.startISO && iso <= cycle.endISO) {
+          cycleTxs.push(tx);
+          if (tx.type === "income") cycleIncome += amt;
+          else cycleExpense += amt;
+        }
       });
-      const balance = income - expense;
 
-      document.getElementById("finance-balance").textContent = (balance < 0 ? "- " : "") + fmtRp(balance);
-      document.getElementById("finance-income").textContent = fmtRp(income);
-      document.getElementById("finance-expense").textContent = fmtRp(expense);
+      document.getElementById("finance-balance").textContent = (totalBalance < 0 ? "- " : "") + fmtRp(totalBalance);
+      document.getElementById("finance-income").textContent = fmtRp(cycleIncome);
+      document.getElementById("finance-expense").textContent = fmtRp(cycleExpense);
       document.getElementById("tx-count").textContent = `${allTransactions.length} item`;
+
+      renderBalanceSparkline(allTransactions);
+      renderDayOfWeekChart(cycleTxs);
 
       const listEl = document.getElementById("tx-list");
       if (allTransactions.length === 0) {
@@ -611,13 +892,13 @@
 
       listEl.innerHTML = allTransactions.slice(0, 50).map((tx) => {
         const isInc = tx.type === "income";
-        const dateStr = tx.tx_date || (tx.created_at ? tx.created_at.slice(0, 10) : "");
+        const dateStr = getTxDateISO(tx);
         const displayNote = tx.note || tx.category || (isInc ? "Pemasukan" : "Pengeluaran");
         return `
           <div class="card rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
             <div class="min-w-0">
               <p class="text-xs font-semibold text-zinc-100 truncate">${escapeHTML(displayNote)}</p>
-              <p class="text-[10px] text-zinc-400 mt-0.5">${escapeHTML(tx.category || "Umum")} • ${escapeHTML(dateStr)}</p>
+              <p class="text-[10px] text-zinc-400 mt-0.5">${escapeHTML(tx.category || "Umum")} • ${escapeHTML(formatShortDateID(dateStr))}</p>
             </div>
             <div class="flex items-center gap-2.5 shrink-0">
               <span class="text-xs font-bold tabular-nums ${isInc ? "text-emerald-400" : "text-rose-400"}">
@@ -639,9 +920,8 @@
         category,
         note
       });
-      if (error) {
-        alert("Gagal menyimpan: " + error.message);
-      } else {
+      if (error) alert("Gagal menyimpan: " + error.message);
+      else {
         showToast(`-${fmtRp(amount)} (${note})`);
         await loadTransactions();
       }
@@ -659,14 +939,7 @@
       const btn = document.getElementById("save-tx-btn");
       btn.disabled = true;
 
-      const payload = {
-        user_id: currentUser.id,
-        type: currentTxType,
-        amount,
-        category,
-        note
-      };
-      // Jika tanggal dipilih kemarin/lain, simpan di created_at agar urutan akurat
+      const payload = { user_id: currentUser.id, type: currentTxType, amount, category, note };
       if (chosenDate !== todayISO()) {
         payload.created_at = new Date(`${chosenDate}T12:00:00`).toISOString();
       }
@@ -674,9 +947,8 @@
       const { error } = await db.from("transactions").insert(payload);
       btn.disabled = false;
 
-      if (error) {
-        alert("Gagal menyimpan transaksi: " + error.message);
-      } else {
+      if (error) alert("Gagal menyimpan transaksi: " + error.message);
+      else {
         document.getElementById("tx-amount").value = "";
         document.getElementById("tx-note").value = "";
         setTxDateOffset(0);
@@ -692,7 +964,7 @@
     };
 
     // ==========================================
-    // FITUR: SESUAIKAN SALDO (BALANCE RECONCILE)
+    // SESUAIKAN SALDO (BALANCE RECONCILE)
     // ==========================================
     const reconcileModal = document.getElementById("reconcile-modal");
     const reconcileRealInput = document.getElementById("reconcile-real-input");
@@ -711,11 +983,9 @@
         saveReconcileBtn.textContent = "Simpan Penyesuaian";
         return;
       }
-
       const currentBal = getCurrentRecordedBalance();
       const realBal = Number(rawVal);
       const diff = realBal - currentBal;
-
       reconcileDiffBox.classList.remove("hidden");
 
       if (diff === 0) {
@@ -749,21 +1019,13 @@
       reconcileModal.classList.remove("hidden");
       setTimeout(() => reconcileRealInput.focus(), 100);
     });
-
-    document.getElementById("close-reconcile-btn").addEventListener("click", () => {
-      reconcileModal.classList.add("hidden");
-    });
-
-    reconcileModal.addEventListener("click", (e) => {
-      if (e.target === reconcileModal) reconcileModal.classList.add("hidden");
-    });
-
+    document.getElementById("close-reconcile-btn").addEventListener("click", () => reconcileModal.classList.add("hidden"));
+    reconcileModal.addEventListener("click", (e) => { if (e.target === reconcileModal) reconcileModal.classList.add("hidden"); });
     reconcileRealInput.addEventListener("input", updateReconcilePreview);
 
     document.getElementById("reconcile-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!currentUser) return;
-
       const currentBal = getCurrentRecordedBalance();
       const realBal = Number(reconcileRealInput.value);
       const diff = realBal - currentBal;
@@ -780,7 +1042,6 @@
 
       saveReconcileBtn.disabled = true;
       saveReconcileBtn.textContent = "Menyimpan...";
-
       const { error } = await db.from("transactions").insert(payload);
       if (error) {
         alert("Gagal menyesuaikan saldo: " + error.message);
@@ -788,15 +1049,68 @@
         updateReconcilePreview();
         return;
       }
-
       reconcileModal.classList.add("hidden");
       showToast("Saldo berhasil disesuaikan");
       await loadTransactions();
     });
 
     // ==========================================
-    // ABSENSI & GAJI PRORATA
+    // ABSENSI LENGKAP (CUT-OFF TGL 21, WEEKEND,
+    // TOLERANSI 10:30, LIBUR NASIONAL & BACKDATE)
     // ==========================================
+    window.setAttFilter = (mode) => {
+      attFilterMode = mode;
+      document.getElementById("att-filter-cycle").className = mode === "cycle"
+        ? "px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-medium"
+        : "px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-white/10";
+      document.getElementById("att-filter-all").className = mode === "all"
+        ? "px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-medium"
+        : "px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-white/10";
+      renderAttendance();
+    };
+
+    const backdateModal = document.getElementById("backdate-modal");
+    window.openBackdateModal = () => {
+      if (!currentUser) { openLoginModal(); return; }
+      document.getElementById("bd-date").value = todayISO();
+      document.getElementById("bd-status").value = "Hadir";
+      document.getElementById("bd-in").value = "09:00";
+      document.getElementById("bd-out").value = "17:00";
+      backdateModal.classList.remove("hidden");
+    };
+    window.closeBackdateModal = () => backdateModal.classList.add("hidden");
+    backdateModal.addEventListener("click", (e) => { if (e.target === backdateModal) closeBackdateModal(); });
+
+    document.getElementById("backdate-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentUser) return;
+      const date = document.getElementById("bd-date").value;
+      const status = document.getElementById("bd-status").value;
+      const cin = document.getElementById("bd-in").value;
+      const cout = document.getElementById("bd-out").value;
+
+      const existing = allAttendance.find((a) => a.date === date);
+      const payload = { user_id: currentUser.id, date, status };
+      if (status === "Hadir" || status === "WFH") {
+        if (cin) payload.clock_in = cin.length === 5 ? cin + ":00" : cin;
+        if (cout) payload.clock_out = cout.length === 5 ? cout + ":00" : cout;
+      }
+
+      const btn = document.getElementById("save-bd-btn");
+      btn.disabled = true;
+      const { error } = existing
+        ? await db.from("attendance").update(payload).eq("id", existing.id)
+        : await db.from("attendance").insert(payload);
+      btn.disabled = false;
+
+      if (error) alert("Gagal menyimpan absensi: " + error.message);
+      else {
+        closeBackdateModal();
+        showToast("Absensi tersimpan");
+        await loadAttendance();
+      }
+    });
+
     async function loadAttendance() {
       if (!currentUser) return;
       const { data, error } = await db
@@ -804,10 +1118,7 @@
         .select("*")
         .order("date", { ascending: false });
 
-      if (error) {
-        console.error(error);
-        return;
-      }
+      if (error) { console.error(error); return; }
       allAttendance = data || [];
       renderAttendance();
     }
@@ -816,44 +1127,115 @@
       const today = todayISO();
       const todayRec = allAttendance.find((a) => a.date === today);
       const statusEl = document.getElementById("today-attendance-status");
+      const subEl = document.getElementById("today-attendance-sub");
 
       if (todayRec) {
         const cin = todayRec.clock_in ? `Masuk ${todayRec.clock_in.slice(0, 5)}` : "";
         const cout = todayRec.clock_out ? ` • Pulang ${todayRec.clock_out.slice(0, 5)}` : "";
-        statusEl.textContent = `Hari ini: ${todayRec.status} ${cin}${cout}`;
+        statusEl.textContent = `${todayRec.status} ${cin}${cout}`;
+        if (todayRec.status === "Hadir" && isLateArrival(todayRec.clock_in)) {
+          subEl.textContent = "⚠️ Lewat batas toleransi 10:30";
+          subEl.className = "text-[10px] text-amber-400 -mt-2";
+          subEl.classList.remove("hidden");
+        } else if (todayRec.status === "Hadir" && todayRec.clock_in) {
+          subEl.textContent = "✓ Tepat waktu (dalam toleransi 09:00–10:30)";
+          subEl.className = "text-[10px] text-emerald-400 -mt-2";
+          subEl.classList.remove("hidden");
+        } else {
+          subEl.classList.add("hidden");
+        }
       } else if (PUBLIC_HOLIDAYS.includes(today)) {
         statusEl.textContent = "Hari ini: Libur Nasional (Dibayar)";
+        subEl.classList.add("hidden");
       } else {
-        statusEl.textContent = "Belum absen hari ini";
+        const dow = new Date().getDay();
+        statusEl.textContent = (dow === 0 || dow === 6) ? "Akhir pekan (Libur)" : "Belum absen hari ini";
+        subEl.classList.add("hidden");
       }
 
-      // Hitung hari dibayar dalam data absensi
-      const paidStatuses = ["Hadir", "WFH", "Libur Nasional"];
-      const paidDays = allAttendance.filter((a) => paidStatuses.includes(a.status)).length;
-      const estSalary = Math.min(MAX_MONTHLY_SALARY, paidDays * DAILY_SALARY_RATE);
+      // Hitung siklus cut-off tanggal 21
+      const cycle = getCycleRange();
+      const totalWeekdays = countWeekdaysInRange(cycle.start, cycle.end);
+      const cycleLabel = `${cycle.start.toLocaleDateString("id-ID", { day: "numeric", month: "short" })} – ${cycle.end.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}`;
+      document.getElementById("prorata-period-label").textContent = `Siklus: ${cycleLabel}`;
 
-      document.getElementById("prorata-days-display").textContent = `${paidDays} hari dibayar`;
+      const cycleAtt = allAttendance.filter((a) => a.date >= cycle.startISO && a.date <= cycle.endISO);
+
+      let cHadir = 0, cWfh = 0, cIzin = 0, cSakit = 0, cLate = 0, cHoliday = 0;
+      const recordedDates = new Set();
+
+      cycleAtt.forEach((a) => {
+        recordedDates.add(a.date);
+        if (a.status === "Hadir") {
+          cHadir++;
+          if (isLateArrival(a.clock_in)) cLate++;
+        } else if (a.status === "WFH") {
+          cWfh++;
+        } else if (a.status === "Libur Nasional") {
+          cHoliday++;
+        } else if (a.status === "Izin") {
+          cIzin++;
+        } else if (a.status === "Sakit") {
+          cSakit++;
+        }
+      });
+
+      // Tambahkan libur nasional resmi di rentang siklus yang belum tercatat manual
+      PUBLIC_HOLIDAYS.forEach((hDate) => {
+        if (hDate >= cycle.startISO && hDate <= cycle.endISO && !recordedDates.has(hDate)) {
+          const [y, m, d] = hDate.split("-").map(Number);
+          const dow = new Date(y, m - 1, d).getDay();
+          if (dow !== 0 && dow !== 6) cHoliday++;
+        }
+      });
+
+      const paidDays = cHadir + cWfh + cHoliday;
+      const estSalary = Math.min(MAX_MONTHLY_SALARY, paidDays * DAILY_SALARY_RATE);
+      const progressPct = totalWeekdays > 0 ? Math.min(100, Math.round((paidDays / totalWeekdays) * 100)) : 0;
+
       document.getElementById("prorata-salary-display").textContent = fmtRp(estSalary);
+      document.getElementById("prorata-days-display").textContent = `${paidDays} hari dibayar`;
+      document.getElementById("prorata-workdays-total").textContent = `dari ${totalWeekdays} hari kerja (Sen–Jum)`;
+      document.getElementById("prorata-progress-bar").style.width = `${progressPct}%`;
+      document.getElementById("sum-hadir").textContent = cHadir;
+      document.getElementById("sum-wfh").textContent = cWfh;
+      document.getElementById("sum-holiday").textContent = cHoliday;
+      document.getElementById("sum-izin").textContent = cIzin;
+      document.getElementById("sum-sakit").textContent = cSakit;
+      document.getElementById("sum-late").textContent = `${cLate}×`;
       document.getElementById("prorata-save-display").textContent = fmtRp(estSalary * 0.2);
       document.getElementById("prorata-spend-display").textContent = fmtRp(estSalary * 0.8);
 
+      // Hitung mundur gajian tgl 25
+      const now = new Date();
+      let nextPay = new Date(now.getFullYear(), now.getMonth(), PAYDAY);
+      if (now.getDate() > PAYDAY) nextPay = new Date(now.getFullYear(), now.getMonth() + 1, PAYDAY);
+      const diffDays = Math.ceil((nextPay - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+      document.getElementById("payday-countdown").textContent = diffDays === 0 ? "🎉 Gajian hari ini!" : `Gajian ${diffDays} hari lagi`;
+
+      // Daftar riwayat
+      const listData = attFilterMode === "cycle" ? cycleAtt : allAttendance;
       const listEl = document.getElementById("attendance-list");
-      if (allAttendance.length === 0) {
-        listEl.innerHTML = `<div class="card rounded-2xl p-6 text-center text-xs text-zinc-500">Belum ada riwayat absensi.</div>`;
+      if (listData.length === 0) {
+        listEl.innerHTML = `<div class="card rounded-2xl p-6 text-center text-xs text-zinc-500">Belum ada riwayat absensi di filter ini.</div>`;
         return;
       }
 
-      listEl.innerHTML = allAttendance.slice(0, 31).map((a) => {
+      listEl.innerHTML = listData.slice(0, 45).map((a) => {
         const color = a.status === "Hadir" ? "text-emerald-400"
           : a.status === "WFH" ? "text-sky-400"
           : a.status === "Libur Nasional" ? "text-indigo-400"
+          : a.status === "Sakit" ? "text-rose-400"
           : "text-amber-400";
+        const lateTag = (a.status === "Hadir" && isLateArrival(a.clock_in))
+          ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 text-[9px] font-semibold">Telat</span>`
+          : "";
         return `
           <div class="card rounded-2xl px-4 py-3 flex items-center justify-between text-xs">
             <div>
-              <p class="font-semibold text-zinc-100">${escapeHTML(a.date)}</p>
+              <p class="font-semibold text-zinc-100">${escapeHTML(formatShortDateID(a.date))} ${lateTag}</p>
               <p class="text-[10px] text-zinc-400 mt-0.5">
-                ${a.clock_in ? `In ${a.clock_in.slice(0, 5)}` : ""}${a.clock_out ? ` • Out ${a.clock_out.slice(0, 5)}` : ""}
+                ${a.date}${a.clock_in ? ` • In ${a.clock_in.slice(0, 5)}` : ""}${a.clock_out ? ` • Out ${a.clock_out.slice(0, 5)}` : ""}
               </p>
             </div>
             <div class="flex items-center gap-2.5">
@@ -871,7 +1253,7 @@
       const nowTime = new Date().toTimeString().slice(0, 8);
       const existing = allAttendance.find((a) => a.date === today);
 
-      let payload = { user_id: currentUser.id, date: today, status };
+      const payload = { user_id: currentUser.id, date: today, status };
       if (action === "clock_in") payload.clock_in = nowTime;
       if (action === "clock_out") payload.clock_out = nowTime;
 
@@ -879,9 +1261,8 @@
         ? await db.from("attendance").update(payload).eq("id", existing.id)
         : await db.from("attendance").insert(payload);
 
-      if (error) {
-        alert("Gagal menyimpan absensi: " + error.message);
-      } else {
+      if (error) alert("Gagal menyimpan absensi: " + error.message);
+      else {
         showToast(action === "clock_in" ? "Clock In tercatat" : action === "clock_out" ? "Clock Out tercatat" : `Status: ${status}`);
         await loadAttendance();
       }
@@ -903,10 +1284,7 @@
         .select("*")
         .order("created_at", { ascending: false });
 
-      if (error) {
-        console.error(error);
-        return;
-      }
+      if (error) { console.error(error); return; }
       allTodos = data || [];
       renderTodos();
     }
