@@ -495,7 +495,7 @@
       <form id="backdate-form" class="space-y-3 text-xs">
         <div class="grid grid-cols-2 gap-2">
           <div class="space-y-1">
-            <label class="text-[10px] text-zinc-400">Tanggal</label>
+            <label class="text-[10px] text-zinc-400">Tanggal <span id="bd-day-preview" class="text-amber-400 font-medium"></span></label>
             <input type="date" id="bd-date" required
               class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 outline-none focus:border-amber-500" />
           </div>
@@ -694,6 +694,14 @@
       const [y, m, d] = iso.split("-").map(Number);
       return new Date(y, m - 1, d).toLocaleDateString("id-ID", {
         weekday: "short", day: "numeric", month: "short"
+      });
+    }
+
+    function formatFullDayDateID(iso) {
+      if (!iso) return "";
+      const [y, m, d] = iso.split("-").map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString("id-ID", {
+        weekday: "long", day: "numeric", month: "short", year: "numeric"
       });
     }
 
@@ -1161,7 +1169,9 @@
     const backdateModal = document.getElementById("backdate-modal");
     window.openBackdateModal = () => {
       if (!currentUser) { openLoginModal(); return; }
-      document.getElementById("bd-date").value = todayISO();
+      const bdDateEl = document.getElementById("bd-date");
+      bdDateEl.value = todayISO();
+      updateBdDayPreview();
       document.getElementById("bd-status").value = "Hadir";
       document.getElementById("bd-in").value = "09:00";
       document.getElementById("bd-out").value = "17:00";
@@ -1169,6 +1179,16 @@
     };
     window.closeBackdateModal = () => backdateModal.classList.add("hidden");
     backdateModal.addEventListener("click", (e) => { if (e.target === backdateModal) closeBackdateModal(); });
+    function updateBdDayPreview() {
+      const val = document.getElementById("bd-date").value;
+      const el = document.getElementById("bd-day-preview");
+      if (!el) return;
+      if (!val) { el.textContent = ""; return; }
+      const [y, m, d] = val.split("-").map(Number);
+      const dayName = new Date(y, m - 1, d).toLocaleDateString("id-ID", { weekday: "long" });
+      el.textContent = `(${dayName})`;
+    }
+    document.getElementById("bd-date").addEventListener("input", updateBdDayPreview);
 
     document.getElementById("backdate-form").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -1336,7 +1356,7 @@
         return `
           <div class="card rounded-2xl px-4 py-3 flex items-center justify-between text-xs">
             <div>
-              <p class="font-semibold text-zinc-100">${escapeHTML(formatShortDateID(a.date))} ${lateTag}</p>
+              <p class="font-semibold text-zinc-100">${escapeHTML(formatFullDayDateID(a.date))} ${lateTag}</p>
               <p class="text-[10px] text-zinc-400 mt-0.5">
                 ${a.date}${a.clock_in ? ` • In ${a.clock_in.slice(0, 5)}` : ""}${a.clock_out ? ` • Out ${a.clock_out.slice(0, 5)}` : ""}
               </p>
