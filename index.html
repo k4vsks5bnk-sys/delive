@@ -127,26 +127,16 @@
         </div>
       </div>
 
-      <!-- 1-Tap Expense Chips -->
+      <!-- 1-Tap Expense Chips (Dinamis & Bisa Diedit) -->
       <div class="space-y-2">
-        <p class="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider px-0.5">Catat Cepat 1-Tap</p>
-        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-          <button onclick="quickAddExpense(15000, 'Makan', 'Makan siang')" class="shrink-0 card rounded-2xl px-3.5 py-2 text-xs font-medium active:scale-95 transition">
-            🍚 Makan <span class="text-zinc-400 tabular-nums">15k</span>
-          </button>
-          <button onclick="quickAddExpense(20000, 'Makan', 'Makan')" class="shrink-0 card rounded-2xl px-3.5 py-2 text-xs font-medium active:scale-95 transition">
-            🍛 Makan <span class="text-zinc-400 tabular-nums">20k</span>
-          </button>
-          <button onclick="quickAddExpense(10000, 'Jajan', 'Kopi / Minum')" class="shrink-0 card rounded-2xl px-3.5 py-2 text-xs font-medium active:scale-95 transition">
-            ☕ Kopi <span class="text-zinc-400 tabular-nums">10k</span>
-          </button>
-          <button onclick="quickAddExpense(25000, 'Transport', 'Bensin BeAT')" class="shrink-0 card rounded-2xl px-3.5 py-2 text-xs font-medium active:scale-95 transition">
-            ⛽ Bensin <span class="text-zinc-400 tabular-nums">25k</span>
-          </button>
-          <button onclick="quickAddExpense(5000, 'Lainnya', 'Parkir / Kecil')" class="shrink-0 card rounded-2xl px-3.5 py-2 text-xs font-medium active:scale-95 transition">
-            🅿️ Parkir <span class="text-zinc-400 tabular-nums">5k</span>
+        <div class="flex items-center justify-between px-0.5">
+          <p class="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">Catat Cepat 1-Tap</p>
+          <button type="button" onclick="openQuickModal()"
+            class="text-[11px] font-semibold text-amber-400 hover:text-amber-300 active:scale-95 transition">
+            ✏️ Atur
           </button>
         </div>
+        <div id="quick-chips-container" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
       </div>
 
       <!-- Form Tambah Transaksi Manual -->
@@ -527,6 +517,75 @@
           Simpan Absensi
         </button>
       </form>
+    </div>
+  </div>
+
+  <!-- ===================================== -->
+  <!-- MODAL: ATUR CATAT CEPAT 1-TAP         -->
+  <!-- ===================================== -->
+  <div
+    id="quick-modal"
+    class="hidden fixed inset-0 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-5 z-50"
+  >
+    <div class="bg-zinc-900 text-zinc-100 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 w-full max-w-sm space-y-4 pb-8 sm:pb-5 max-h-[85vh] overflow-y-auto">
+      <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto sm:hidden"></div>
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-semibold">Atur Catat Cepat 1-Tap</h3>
+          <p class="text-[11px] text-zinc-400 mt-0.5">Tambah, edit, atau hapus tombol pintas & kategorinya.</p>
+        </div>
+        <button type="button" onclick="closeQuickModal()" class="w-7 h-7 rounded-full bg-zinc-800 text-zinc-400 flex items-center justify-center">×</button>
+      </div>
+
+      <!-- Form Tambah / Edit Pintasan -->
+      <form id="quick-form" class="bg-zinc-950 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5 text-xs">
+        <p id="quick-form-title" class="text-[11px] font-semibold text-amber-400">Tambah Pintasan Baru</p>
+        <input type="hidden" id="qf-index" value="-1" />
+        <div class="grid grid-cols-4 gap-2">
+          <input type="text" id="qf-emoji" placeholder="🍚" maxlength="4"
+            class="col-span-1 bg-zinc-900 border border-zinc-800 rounded-xl px-2 py-2 text-center text-sm outline-none focus:border-amber-500" />
+          <input type="text" id="qf-label" placeholder="Nama (mis: Kopi)" required
+            class="col-span-3 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 outline-none focus:border-amber-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input type="number" id="qf-amount" inputmode="numeric" placeholder="Nominal (Rp)" required min="1"
+            class="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 tabular-nums outline-none focus:border-amber-500" />
+          <input type="text" id="qf-category" list="tx-category-datalist" placeholder="Kategori (mis: Makan)" required
+            class="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 outline-none focus:border-amber-500" />
+          <datalist id="tx-category-datalist">
+            <option value="Makan"></option>
+            <option value="Jajan"></option>
+            <option value="Transport"></option>
+            <option value="Kos & Tagihan"></option>
+            <option value="Gaji"></option>
+            <option value="Penyesuaian"></option>
+            <option value="Lainnya"></option>
+          </datalist>
+        </div>
+        <input type="text" id="qf-note" placeholder="Catatan otomatis (opsional, mis: Makan siang)"
+          class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 outline-none focus:border-amber-500" />
+        <div class="flex gap-2">
+          <button type="submit" id="qf-submit-btn"
+            class="flex-1 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold py-2 rounded-xl transition active:scale-95">
+            Tambah
+          </button>
+          <button type="button" id="qf-cancel-edit-btn" onclick="resetQuickForm()"
+            class="hidden px-3 py-2 rounded-xl bg-zinc-800 text-zinc-300 font-medium">
+            Batal
+          </button>
+        </div>
+      </form>
+
+      <!-- Daftar Pintasan Saat Ini -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <p class="text-[11px] font-semibold text-zinc-400">Daftar Pintasan</p>
+          <button type="button" onclick="resetQuickDefaults()" class="text-[10px] text-zinc-500 hover:text-zinc-300">
+            Reset Default
+          </button>
+        </div>
+        <div id="quick-manage-list" class="space-y-1.5"></div>
+      </div>
     </div>
   </div>
 
@@ -1451,6 +1510,191 @@
       await loadTodos();
     };
 
+    // ==========================================
+    // CATAT CEPAT 1-TAP (CUSTOMIZABLE)
+    // ==========================================
+    const QUICK_STORAGE_KEY = "delive_quick_presets";
+    const DEFAULT_QUICK_PRESETS = [
+      { emoji: "🍚", label: "Makan", amount: 15000, category: "Makan", note: "Makan siang" },
+      { emoji: "🍛", label: "Makan", amount: 20000, category: "Makan", note: "Makan" },
+      { emoji: "☕", label: "Kopi", amount: 10000, category: "Jajan", note: "Kopi / Minum" },
+      { emoji: "⛽", label: "Bensin", amount: 25000, category: "Transport", note: "Bensin BeAT" },
+      { emoji: "🅿️", label: "Parkir", amount: 5000, category: "Lainnya", note: "Parkir / Kecil" }
+    ];
+
+    function loadQuickPresets() {
+      try {
+        const raw = localStorage.getItem(QUICK_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+      return DEFAULT_QUICK_PRESETS.map((x) => ({ ...x }));
+    }
+
+    function saveQuickPresets(presets) {
+      localStorage.setItem(QUICK_STORAGE_KEY, JSON.stringify(presets));
+    }
+
+    let quickPresets = loadQuickPresets();
+
+    function syncCategoryOptions() {
+      const sel = document.getElementById("tx-category");
+      const dl = document.getElementById("tx-category-datalist");
+      if (!sel) return;
+      const baseCats = ["Makan", "Jajan", "Transport", "Kos & Tagihan", "Gaji", "Penyesuaian", "Lainnya"];
+      const existing = new Set(baseCats);
+      const currentVal = sel.value;
+
+      quickPresets.forEach((p) => {
+        const c = (p.category || "").trim();
+        if (c) existing.add(c);
+      });
+
+      const allCats = Array.from(existing);
+      sel.innerHTML = allCats.map((c) => {
+        const display = c === "Jajan" ? "Jajan / Kopi" : c === "Transport" ? "Transport / Bensin" : c;
+        return `<option value="${escapeHTML(c)}">${escapeHTML(display)}</option>`;
+      }).join("");
+      if (allCats.includes(currentVal)) sel.value = currentVal;
+
+      if (dl) {
+        dl.innerHTML = allCats.map((c) => `<option value="${escapeHTML(c)}"></option>`).join("");
+      }
+    }
+
+    function renderQuickChips() {
+      const container = document.getElementById("quick-chips-container");
+      if (!container) return;
+      const chipsHtml = quickPresets.map((p) => {
+        const safeCat = escapeHTML(p.category || "Lainnya");
+        const safeNote = escapeHTML(p.note || p.label || "Pengeluaran");
+        return `
+          <button type="button"
+            onclick="quickAddExpense(${Number(p.amount) || 0}, '${safeCat.replace(/'/g, "\\'")}', '${safeNote.replace(/'/g, "\\'")}')"
+            class="shrink-0 card rounded-2xl px-3.5 py-2 text-xs font-medium active:scale-95 transition">
+            ${escapeHTML(p.emoji || "💸")} ${escapeHTML(p.label)} <span class="text-zinc-400 tabular-nums">${fmtCompact(p.amount)}</span>
+          </button>`;
+      }).join("");
+
+      const addBtn = `
+        <button type="button" onclick="openQuickModal()"
+          class="shrink-0 rounded-2xl px-3 py-2 text-xs font-medium border border-dashed border-zinc-700 text-zinc-400 hover:text-amber-400 hover:border-amber-500/40 active:scale-95 transition">
+          + Tambah
+        </button>`;
+      container.innerHTML = chipsHtml + addBtn;
+      syncCategoryOptions();
+    }
+
+    function renderQuickManageList() {
+      const listEl = document.getElementById("quick-manage-list");
+      if (!listEl) return;
+      if (quickPresets.length === 0) {
+        listEl.innerHTML = `<div class="text-center text-[11px] text-zinc-500 py-4">Belum ada pintasan. Tambahkan di atas.</div>`;
+        return;
+      }
+      listEl.innerHTML = quickPresets.map((p, idx) => `
+        <div class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 text-xs">
+          <div class="min-w-0">
+            <p class="font-semibold text-zinc-100 truncate">${escapeHTML(p.emoji || "💸")} ${escapeHTML(p.label)} <span class="text-amber-400 tabular-nums">${fmtCompact(p.amount)}</span></p>
+            <p class="text-[10px] text-zinc-400 truncate">${escapeHTML(p.category || "Lainnya")}${p.note ? " • " + escapeHTML(p.note) : ""}</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="editQuickPreset(${idx})"
+              class="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[10px] font-medium">
+              Edit
+            </button>
+            <button type="button" onclick="deleteQuickPreset(${idx})"
+              class="w-6 h-6 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs flex items-center justify-center">
+              ×
+            </button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    const quickModal = document.getElementById("quick-modal");
+    window.openQuickModal = () => {
+      resetQuickForm();
+      renderQuickManageList();
+      quickModal.classList.remove("hidden");
+    };
+    window.closeQuickModal = () => quickModal.classList.add("hidden");
+    quickModal.addEventListener("click", (e) => { if (e.target === quickModal) closeQuickModal(); });
+
+    window.resetQuickForm = () => {
+      document.getElementById("qf-index").value = "-1";
+      document.getElementById("qf-emoji").value = "";
+      document.getElementById("qf-label").value = "";
+      document.getElementById("qf-amount").value = "";
+      document.getElementById("qf-category").value = "";
+      document.getElementById("qf-note").value = "";
+      document.getElementById("quick-form-title").textContent = "Tambah Pintasan Baru";
+      document.getElementById("qf-submit-btn").textContent = "Tambah";
+      document.getElementById("qf-cancel-edit-btn").classList.add("hidden");
+    };
+
+    window.editQuickPreset = (idx) => {
+      const p = quickPresets[idx];
+      if (!p) return;
+      document.getElementById("qf-index").value = String(idx);
+      document.getElementById("qf-emoji").value = p.emoji || "";
+      document.getElementById("qf-label").value = p.label || "";
+      document.getElementById("qf-amount").value = p.amount || "";
+      document.getElementById("qf-category").value = p.category || "";
+      document.getElementById("qf-note").value = p.note || "";
+      document.getElementById("quick-form-title").textContent = `Edit "${p.label}"`;
+      document.getElementById("qf-submit-btn").textContent = "Simpan Perubahan";
+      document.getElementById("qf-cancel-edit-btn").classList.remove("hidden");
+      document.getElementById("qf-label").focus();
+    };
+
+    window.deleteQuickPreset = (idx) => {
+      quickPresets.splice(idx, 1);
+      saveQuickPresets(quickPresets);
+      renderQuickChips();
+      renderQuickManageList();
+      if (Number(document.getElementById("qf-index").value) === idx) resetQuickForm();
+      showToast("Pintasan dihapus");
+    };
+
+    window.resetQuickDefaults = () => {
+      if (!confirm("Kembalikan daftar Catat Cepat ke bawaan awal?")) return;
+      quickPresets = DEFAULT_QUICK_PRESETS.map((x) => ({ ...x }));
+      saveQuickPresets(quickPresets);
+      renderQuickChips();
+      renderQuickManageList();
+      resetQuickForm();
+      showToast("Pintasan direset");
+    };
+
+    document.getElementById("quick-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const idx = Number(document.getElementById("qf-index").value);
+      const item = {
+        emoji: document.getElementById("qf-emoji").value.trim() || "💸",
+        label: document.getElementById("qf-label").value.trim(),
+        amount: Math.round(Number(document.getElementById("qf-amount").value)),
+        category: document.getElementById("qf-category").value.trim() || "Lainnya",
+        note: document.getElementById("qf-note").value.trim() || document.getElementById("qf-label").value.trim()
+      };
+      if (!item.label || item.amount <= 0) return;
+
+      if (idx >= 0 && idx < quickPresets.length) {
+        quickPresets[idx] = item;
+        showToast("Pintasan diperbarui");
+      } else {
+        quickPresets.push(item);
+        showToast("Pintasan ditambahkan");
+      }
+      saveQuickPresets(quickPresets);
+      renderQuickChips();
+      renderQuickManageList();
+      resetQuickForm();
+    });
+
+    renderQuickChips();
     init();
   </script>
 </body>
