@@ -96,14 +96,7 @@
             <h2 id="finance-balance" class="text-3xl font-bold tracking-tight tabular-nums mt-0.5 text-white">
               Rp 0
             </h2>
-            <div class="flex items-center gap-1.5 flex-wrap mt-2">
-              <span class="px-2 py-0.5 rounded-lg bg-zinc-950/80 border border-white/10 text-[10px] text-zinc-300 tabular-nums">
-                🏦 MyBCA: <b id="bal-mybca-label" class="text-zinc-100 bca-maskable">Rp 104.358</b>
-              </span>
-              <span class="px-2 py-0.5 rounded-lg bg-zinc-950/80 border border-white/10 text-[10px] text-zinc-300 tabular-nums">
-                💵 Cash: <b id="bal-cash-label" class="text-zinc-100 bca-maskable">Rp 88.000</b>
-              </span>
-            </div>
+
           </div>
           <button
             type="button"
@@ -111,18 +104,6 @@
             class="px-3 py-1.5 rounded-full text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/30 active:scale-95 transition shrink-0"
           >
             ⚖️ Sesuaikan Saldo
-          </button>
-        </div>
-
-        <!-- Notifikasi Sinkron Saldo (Muncul jika saldo DB beda dengan MyBCA + Cash) -->
-        <div id="sync-balance-banner" class="hidden rounded-2xl p-2.5 bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2">
-          <div class="text-[10px] leading-snug text-amber-200">
-            <p class="font-semibold">Target MyBCA + Cash: <span id="sync-target-val" class="tabular-nums">Rp 192.358</span></p>
-            <p id="sync-diff-text" class="text-amber-300/80">Selisih dari catatan sekarang</p>
-          </div>
-          <button type="button" onclick="syncBalanceToTarget()" id="btn-sync-target"
-            class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-[10px] font-bold active:scale-95 transition">
-            Sesuaikan
           </button>
         </div>
 
@@ -229,7 +210,7 @@
         <div class="flex items-center justify-between px-0.5">
           <div>
             <p class="text-[11px] font-semibold text-zinc-200 uppercase tracking-wider">Riwayat Transaksi</p>
-            <p class="text-[10px] text-zinc-500">Dikelompokkan rapi per tanggal</p>
+            <p class="text-[10px] text-zinc-500">Dikelompokkan rapi per tanggal (BCA Nov hanya arsip)</p>
           </div>
           <span id="tx-count" class="text-[10px] text-zinc-400 bg-zinc-900 border border-white/10 px-2 py-0.5 rounded-full">0 item</span>
         </div>
@@ -518,18 +499,6 @@
       </div>
 
       <form id="reconcile-form" class="space-y-3 text-xs">
-        <div class="grid grid-cols-2 gap-2">
-          <div class="space-y-1">
-            <label for="reconcile-mybca-input" class="text-[10px] text-zinc-400">🏦 MyBCA (Rp)</label>
-            <input type="number" id="reconcile-mybca-input" inputmode="numeric" placeholder="104358" min="0"
-              class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-semibold tabular-nums outline-none focus:border-amber-500" />
-          </div>
-          <div class="space-y-1">
-            <label for="reconcile-cash-input" class="text-[10px] text-zinc-400">💵 Cash / Dompet (Rp)</label>
-            <input type="number" id="reconcile-cash-input" inputmode="numeric" placeholder="88000" min="0"
-              class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-semibold tabular-nums outline-none focus:border-amber-500" />
-          </div>
-        </div>
         <div class="space-y-1">
           <label for="reconcile-real-input" class="text-[11px] text-zinc-400">
             Total uang riil sekarang (Rp)
@@ -538,7 +507,7 @@
             type="number"
             id="reconcile-real-input"
             inputmode="numeric"
-            placeholder="Contoh: 192358"
+            placeholder="Contoh: 182358"
             required
             min="0"
             class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm font-semibold tabular-nums outline-none focus:border-amber-500"
@@ -736,24 +705,7 @@
     const CUTOFF_DAY = 21;
     const PAYDAY = 25;
     const PUBLIC_HOLIDAYS = ["2026-12-25", "2027-01-01"];
-    const DEFAULT_MYBCA = 104358;
-    const DEFAULT_CASH = 88000;
-    const WALLET_KEY = "delive_wallets_v1";
 
-    function loadWallets() {
-      try {
-        const raw = localStorage.getItem(WALLET_KEY);
-        if (raw) {
-          const p = JSON.parse(raw);
-          if (typeof p.mybca === "number" && typeof p.cash === "number") return p;
-        }
-      } catch (e) {}
-      return { mybca: DEFAULT_MYBCA, cash: DEFAULT_CASH };
-    }
-    function saveWallets(mybca, cash) {
-      localStorage.setItem(WALLET_KEY, JSON.stringify({ mybca: Math.round(mybca), cash: Math.round(cash) }));
-    }
-    let wallets = loadWallets();
     let historyMonthFilter = "all"; // 'all' | '2026-12' | '2026-11'
     let historyVisibleLimit = 45;
     let histCatMode = "expense";
@@ -1007,7 +959,6 @@
         guestBanner.classList.remove("hidden");
         renderBalanceSparkline([]);
         renderDayOfWeekChart([]);
-        updateWalletLabels(wallets.mybca + wallets.cash);
         renderHistoryList(true);
       }
     }
@@ -1148,57 +1099,6 @@
       }).join("");
     }
 
-    function updateWalletLabels(totalBalance) {
-      const mybcaEl = document.getElementById("bal-mybca-label");
-      const cashEl = document.getElementById("bal-cash-label");
-      if (mybcaEl) mybcaEl.textContent = fmtRp(wallets.mybca);
-      if (cashEl) cashEl.textContent = fmtRp(wallets.cash);
-
-      const banner = document.getElementById("sync-balance-banner");
-      const targetValEl = document.getElementById("sync-target-val");
-      const diffTextEl = document.getElementById("sync-diff-text");
-      if (!banner) return;
-
-      const targetTotal = wallets.mybca + wallets.cash;
-      const diff = targetTotal - totalBalance;
-      if (currentUser && Math.abs(diff) > 0) {
-        banner.classList.remove("hidden");
-        if (targetValEl) targetValEl.textContent = fmtRp(targetTotal);
-        if (diffTextEl) {
-          diffTextEl.textContent = diff > 0
-            ? `Catatan kurang ${fmtRp(diff)} dari saldo asli`
-            : `Catatan lebih ${fmtRp(Math.abs(diff))} dari saldo asli`;
-        }
-      } else {
-        banner.classList.add("hidden");
-      }
-    }
-
-    window.syncBalanceToTarget = async () => {
-      if (!currentUser) { openLoginModal(); return; }
-      const currentBal = getCurrentRecordedBalance();
-      const targetTotal = wallets.mybca + wallets.cash;
-      const diff = targetTotal - currentBal;
-      if (diff === 0) { showToast("Saldo sudah cocok"); return; }
-
-      const btn = document.getElementById("btn-sync-target");
-      if (btn) btn.disabled = true;
-      const { error } = await db.from("transactions").insert({
-        user_id: currentUser.id,
-        type: diff > 0 ? "income" : "expense",
-        amount: Math.abs(Math.round(diff)),
-        category: "Penyesuaian",
-        note: `Penyesuaian saldo (MyBCA ${fmtRp(wallets.mybca)} + Cash ${fmtRp(wallets.cash)})`
-      });
-      if (btn) btn.disabled = false;
-      if (error) {
-        alert("Gagal menyinkronkan saldo: " + error.message);
-      } else {
-        showToast("Saldo disesuaikan ke " + fmtRp(targetTotal));
-        await loadTransactions();
-      }
-    };
-
     function renderFinance() {
       const activeTxs = getActiveTransactions();
       const cycle = getCycleRange();
@@ -1222,7 +1122,6 @@
       document.getElementById("finance-income").textContent = fmtRp(cycleIncome);
       document.getElementById("finance-expense").textContent = fmtRp(cycleExpense);
 
-      updateWalletLabels(totalBalance);
       renderBalanceSparkline(activeTxs);
       renderDayOfWeekChart(cycleTxs);
       renderHistoryList(false);
@@ -1326,27 +1225,11 @@
       }
     }
 
-    const reconcileMybcaInput = document.getElementById("reconcile-mybca-input");
-    const reconcileCashInput = document.getElementById("reconcile-cash-input");
-
-    function syncWalletSumToReal() {
-      const m = Number(reconcileMybcaInput.value) || 0;
-      const c = Number(reconcileCashInput.value) || 0;
-      if (reconcileMybcaInput.value !== "" || reconcileCashInput.value !== "") {
-        reconcileRealInput.value = String(Math.round(m + c));
-        updateReconcilePreview();
-      }
-    }
-    if (reconcileMybcaInput) reconcileMybcaInput.addEventListener("input", syncWalletSumToReal);
-    if (reconcileCashInput) reconcileCashInput.addEventListener("input", syncWalletSumToReal);
-
     document.getElementById("open-reconcile-btn").addEventListener("click", () => {
       if (!currentUser) { openLoginModal(); return; }
       const currentBal = getCurrentRecordedBalance();
       reconcileCurrentDisplay.textContent = (currentBal < 0 ? "- " : "") + fmtRp(currentBal);
-      if (reconcileMybcaInput) reconcileMybcaInput.value = String(wallets.mybca);
-      if (reconcileCashInput) reconcileCashInput.value = String(wallets.cash);
-      reconcileRealInput.value = String(wallets.mybca + wallets.cash);
+      reconcileRealInput.value = "";
       reconcileNoteInput.value = "";
       updateReconcilePreview();
       reconcileModal.classList.remove("hidden");
@@ -1381,10 +1264,6 @@
         saveReconcileBtn.disabled = false;
         updateReconcilePreview();
         return;
-      }
-      if (reconcileMybcaInput && reconcileCashInput && (reconcileMybcaInput.value !== "" || reconcileCashInput.value !== "")) {
-        wallets = { mybca: Math.round(Number(reconcileMybcaInput.value) || 0), cash: Math.round(Number(reconcileCashInput.value) || 0) };
-        saveWallets(wallets.mybca, wallets.cash);
       }
       reconcileModal.classList.add("hidden");
       showToast("Saldo berhasil disesuaikan");
@@ -2107,7 +1986,6 @@
       return BCA_NOV_TARGET_DATES.has(isoPrefix);
     }
 
-    updateWalletLabels(wallets.mybca + wallets.cash);
     renderHistoryList(true);
     renderQuickChips();
     init();
