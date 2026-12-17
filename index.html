@@ -701,6 +701,17 @@
       });
     }
 
+    function formatTimeHHMM(val) {
+      if (!val) return "";
+      const s = String(val);
+      // Jika sudah format jam biasa "HH:MM" atau "HH:MM:SS"
+      if (/^\d{2}:\d{2}(:\d{2})?$/.test(s)) return s.slice(0, 5);
+      // Jika format timestamp / timestamptz (ISO)
+      const d = new Date(s);
+      if (isNaN(d.getTime())) return s.slice(0, 5);
+      return d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false }).replace(".", ":");
+    }
+
     function showToast(msg) {
       const el = document.getElementById("toast");
       el.textContent = msg;
@@ -1190,8 +1201,8 @@
       const existing = allAttendance.find((a) => a.date === date);
       const payload = { user_id: currentUser.id, date, status };
       if (status === "Hadir" || status === "WFH") {
-        if (cin) payload.clock_in = cin.length === 5 ? cin + ":00" : cin;
-        if (cout) payload.clock_out = cout.length === 5 ? cout + ":00" : cout;
+        if (cin) payload.clock_in = new Date(`${date}T${cin.slice(0, 5)}:00`).toISOString();
+        if (cout) payload.clock_out = new Date(`${date}T${cout.slice(0, 5)}:00`).toISOString();
       }
 
       const btn = document.getElementById("save-bd-btn");
@@ -1228,8 +1239,8 @@
       const subEl = document.getElementById("today-attendance-sub");
 
       if (todayRec) {
-        const cin = todayRec.clock_in ? `Masuk ${todayRec.clock_in.slice(0, 5)}` : "";
-        const cout = todayRec.clock_out ? ` • Pulang ${todayRec.clock_out.slice(0, 5)}` : "";
+        const cin = todayRec.clock_in ? `Masuk ${formatTimeHHMM(todayRec.clock_in)}` : "";
+        const cout = todayRec.clock_out ? ` • Pulang ${formatTimeHHMM(todayRec.clock_out)}` : "";
         statusEl.textContent = `${todayRec.status} ${cin}${cout}`;
         if (todayRec.status === "Hadir" && todayRec.clock_in) {
           subEl.textContent = "✓ Absen masuk sudah tercatat";
@@ -1339,7 +1350,7 @@
             <div>
               <p class="font-semibold text-zinc-100">${escapeHTML(formatFullDayDateID(a.date))}</p>
               <p class="text-[10px] text-zinc-400 mt-0.5">
-                ${a.date}${a.clock_in ? ` • In ${a.clock_in.slice(0, 5)}` : ""}${a.clock_out ? ` • Out ${a.clock_out.slice(0, 5)}` : ""}
+                ${a.date}${a.clock_in ? ` • In ${formatTimeHHMM(a.clock_in)}` : ""}${a.clock_out ? ` • Out ${formatTimeHHMM(a.clock_out)}` : ""}
               </p>
             </div>
             <div class="flex items-center gap-2.5">
@@ -1354,7 +1365,7 @@
     window.recordAttendance = async (status, action) => {
       if (!currentUser) { openLoginModal(); return; }
       const today = todayISO();
-      const nowTime = new Date().toTimeString().slice(0, 8);
+      const nowTime = new Date().toISOString();
       const existing = allAttendance.find((a) => a.date === today);
 
       const payload = { user_id: currentUser.id, date: today, status };
