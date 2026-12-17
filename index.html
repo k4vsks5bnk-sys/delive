@@ -208,8 +208,11 @@
       <div class="card rounded-2xl p-4 space-y-3 border-emerald-500/20">
         <div class="flex items-start justify-between gap-2">
           <div>
-            <p class="text-[11px] font-semibold text-zinc-100">Mutasi BCA — November 2026</p>
-            <p class="text-[10px] text-zinc-400">236 transaksi • cocok dengan e-Statement (Rek. 4373639462)</p>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <p class="text-[11px] font-semibold text-zinc-100">Mutasi BCA — November 2026</p>
+              <span class="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[9px] font-semibold">Terisolasi • Aman</span>
+            </div>
+            <p class="text-[10px] text-zinc-400 mt-0.5">236 transaksi • e-Statement Rek. 4373639462</p>
           </div>
           <button type="button" onclick="toggleBcaSection()" id="bca-toggle-btn"
             class="px-2.5 py-1 rounded-full bg-zinc-900 border border-white/10 text-[10px] font-semibold text-zinc-300 shrink-0 active:scale-95 transition">
@@ -235,9 +238,16 @@
         <div class="flex items-center gap-2">
           <button type="button" onclick="importBcaNovemberToSupabase()" id="btn-import-bca-nov"
             class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-[11px] py-2 rounded-xl transition active:scale-95">
-            Import 236 Transaksi ke delive
+            Import 236 Transaksi (Arsip Terisolasi)
+          </button>
+          <button type="button" onclick="rollbackBcaNovemberFromSupabase()" id="btn-rollback-bca-nov"
+            class="hidden px-3 bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 font-semibold text-[11px] py-2 rounded-xl transition active:scale-95 shrink-0">
+            Hapus
           </button>
         </div>
+        <p class="text-[10px] text-zinc-500 leading-relaxed">
+          Semua transaksi hasil import Nov 2026 otomatis <b>dipisahkan</b> dari Saldo Saat Ini, Siklus Aktif, Tren Saldo, Peta Hari Boros &amp; Riwayat Terbaru.
+        </p>
         <p id="bca-import-status" class="hidden text-[10px] text-center text-zinc-400"></p>
 
         <!-- Detail Expandable -->
@@ -988,10 +998,15 @@
       if (error) { console.error(error); return; }
       allTransactions = data || [];
       renderFinance();
+      if (typeof updateBcaImportBtnState === 'function') updateBcaImportBtnState();
+    }
+
+    function getActiveTransactions() {
+      return allTransactions.filter((tx) => !isBcaNovImportTx(tx));
     }
 
     function getCurrentRecordedBalance() {
-      return allTransactions.reduce((acc, tx) => {
+      return getActiveTransactions().reduce((acc, tx) => {
         const amt = Number(tx.amount) || 0;
         return tx.type === "income" ? acc + amt : acc - amt;
       }, 0);
@@ -1082,13 +1097,14 @@
     }
 
     function renderFinance() {
+      const activeTxs = getActiveTransactions();
       const cycle = getCycleRange();
       let totalBalance = 0;
       let cycleIncome = 0;
       let cycleExpense = 0;
       const cycleTxs = [];
 
-      allTransactions.forEach((tx) => {
+      activeTxs.forEach((tx) => {
         const amt = Number(tx.amount) || 0;
         totalBalance += tx.type === "income" ? amt : -amt;
         const iso = getTxDateISO(tx);
@@ -1102,18 +1118,18 @@
       document.getElementById("finance-balance").textContent = (totalBalance < 0 ? "- " : "") + fmtRp(totalBalance);
       document.getElementById("finance-income").textContent = fmtRp(cycleIncome);
       document.getElementById("finance-expense").textContent = fmtRp(cycleExpense);
-      document.getElementById("tx-count").textContent = `${allTransactions.length} item`;
+      document.getElementById("tx-count").textContent = `${activeTxs.length} item`;
 
-      renderBalanceSparkline(allTransactions);
+      renderBalanceSparkline(activeTxs);
       renderDayOfWeekChart(cycleTxs);
 
       const listEl = document.getElementById("tx-list");
-      if (allTransactions.length === 0) {
+      if (activeTxs.length === 0) {
         listEl.innerHTML = `<div class="card rounded-2xl p-6 text-center text-xs text-zinc-500">Belum ada transaksi tercatat.</div>`;
         return;
       }
 
-      listEl.innerHTML = allTransactions.slice(0, 50).map((tx) => {
+      listEl.innerHTML = activeTxs.slice(0, 50).map((tx) => {
         const isInc = tx.type === "income";
         const dateStr = getTxDateISO(tx);
         const displayNote = tx.note || tx.category || (isInc ? "Pemasukan" : "Pengeluaran");
@@ -1854,57 +1870,120 @@
       }).join("");
     };
 
+    const BCA_NOV_TARGET_DATES = new Set(BCA_NOV_2026.map((t) => `${t.date}T05:00:00`));
+
+    function isBcaNovImportTx(tx) {
+      if (!tx || !tx.created_at) return false;
+      const d = new Date(tx.created_at);
+      if (isNaN(d.getTime())) return false;
+      const isoPrefix = d.toISOString().slice(0, 19);
+      return BCA_NOV_TARGET_DATES.has(isoPrefix);
+    }
+
+    function getImportedBcaNovRows() {
+      return allTransactions.filter((tx) => isBcaNovImportTx(tx));
+    }
+
     function updateBcaImportBtnState() {
-      const btn = document.getElementById("btn-import-bca-nov");
-      if (!btn) return;
-      if (localStorage.getItem("delive_bca_nov_2026_imported") === "true") {
-        btn.textContent = "✓ Mutasi Nov 2026 Sudah Di-import (Klik untuk Ulangi)";
-        btn.className = "flex-1 bg-zinc-800 hover:bg-zinc-700 text-emerald-400 border border-emerald-500/30 font-semibold text-[11px] py-2 rounded-xl transition active:scale-95";
+      const impBtn = document.getElementById("btn-import-bca-nov");
+      const rbBtn = document.getElementById("btn-rollback-bca-nov");
+      if (!impBtn || !rbBtn) return;
+      const matched = getImportedBcaNovRows();
+      if (matched.length > 0) {
+        impBtn.textContent = `✓ ${matched.length} Transaksi Tersimpan (Terisolasi)`;
+        impBtn.disabled = true;
+        impBtn.className = "flex-1 bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-semibold text-[11px] py-2 rounded-xl cursor-default";
+        rbBtn.classList.remove("hidden");
+        rbBtn.textContent = "Hapus Arsip";
+        rbBtn.disabled = false;
+      } else {
+        impBtn.textContent = "Import 236 Transaksi (Arsip Terisolasi)";
+        impBtn.disabled = false;
+        impBtn.className = "flex-1 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-[11px] py-2 rounded-xl transition active:scale-95";
+        rbBtn.classList.add("hidden");
       }
     }
 
     window.importBcaNovemberToSupabase = async () => {
       if (!currentUser) { openLoginModal(); return; }
-      const already = localStorage.getItem("delive_bca_nov_2026_imported") === "true";
-      if (!confirm(already
-        ? "Mutasi November 2026 pernah di-import di perangkat ini. Tetap masukkan lagi?"
-        : "Import semua 236 transaksi BCA November 2026 ke akun delive di Supabase?"
-      )) return;
+      const existing = getImportedBcaNovRows();
+      if (existing.length > 0) {
+        showToast("Arsip Nov 2026 sudah tersimpan");
+        updateBcaImportBtnState();
+        return;
+      }
+      if (!confirm("Import 236 transaksi BCA November 2026 ke Supabase sebagai Arsip Terisolasi?\n\nTenang: saldo saat ini, siklus aktif, dan riwayat harian kamu TIDAK akan berubah.")) return;
 
-      const btn = document.getElementById("btn-import-bca-nov");
+      const impBtn = document.getElementById("btn-import-bca-nov");
       const statusEl = document.getElementById("bca-import-status");
-      btn.disabled = true;
+      impBtn.disabled = true;
       statusEl.classList.remove("hidden");
+      statusEl.className = "text-[10px] text-center text-zinc-400";
 
-      const rows = BCA_NOV_2026.map((t) => ({
-        user_id: currentUser.id,
-        type: t.type,
-        amount: t.amount,
-        category: t.category,
-        note: t.note,
-        created_at: new Date(`${t.date}T12:00:00+07:00`).toISOString()
-      }));
-
-      const BATCH = 50;
+      const BATCH = 40;
       let inserted = 0;
       try {
-        for (let i = 0; i < rows.length; i += BATCH) {
-          const chunk = rows.slice(i, i + BATCH);
-          statusEl.textContent = `Mengimpor ${i + 1}–${Math.min(i + BATCH, rows.length)} dari ${rows.length} transaksi...`;
+        for (let i = 0; i < BCA_NOV_2026.length; i += BATCH) {
+          const chunk = BCA_NOV_2026.slice(i, i + BATCH).map((t) => ({
+            user_id: currentUser.id,
+            type: t.type,
+            amount: t.amount,
+            category: t.category,
+            note: t.note,
+            created_at: new Date(`${t.date}T12:00:00+07:00`).toISOString()
+          }));
+          statusEl.textContent = `Mengimport ${i + 1}–${Math.min(i + BATCH, BCA_NOV_2026.length)} dari ${BCA_NOV_2026.length}...`;
           const { error } = await db.from("transactions").insert(chunk);
           if (error) throw error;
           inserted += chunk.length;
         }
-        localStorage.setItem("delive_bca_nov_2026_imported", "true");
-        statusEl.textContent = `✓ Berhasil mengimpor ${inserted} transaksi ke Supabase.`;
+        statusEl.textContent = `✓ Berhasil menyimpan ${inserted} transaksi sebagai arsip terisolasi. Data aktif tetap aman!`;
         statusEl.className = "text-[10px] text-center text-emerald-400";
-        showToast("236 transaksi Nov 2026 di-import!");
+        showToast(`${inserted} arsip Nov 2026 tersimpan`);
         await loadTransactions();
       } catch (err) {
-        statusEl.textContent = `Gagal di transaksi ke-${inserted + 1}: ${err.message}`;
+        statusEl.textContent = `Gagal import di item ke-${inserted + 1}: ${err.message}`;
         statusEl.className = "text-[10px] text-center text-rose-400";
       } finally {
-        btn.disabled = false;
+        updateBcaImportBtnState();
+      }
+    };
+
+    window.rollbackBcaNovemberFromSupabase = async () => {
+      if (!currentUser) { openLoginModal(); return; }
+      const matched = getImportedBcaNovRows();
+      if (matched.length === 0) {
+        showToast("Tidak ada data arsip Nov 2026");
+        updateBcaImportBtnState();
+        return;
+      }
+      if (!confirm(`Hapus ${matched.length} transaksi arsip BCA November 2026 dari Supabase?\n\nTransaksi manual kamu TIDAK akan ikut terhapus.`)) return;
+
+      const rbBtn = document.getElementById("btn-rollback-bca-nov");
+      const statusEl = document.getElementById("bca-import-status");
+      rbBtn.disabled = true;
+      statusEl.classList.remove("hidden");
+      statusEl.className = "text-[10px] text-center text-zinc-400";
+
+      const ids = matched.map((m) => m.id);
+      const BATCH = 50;
+      let deleted = 0;
+      try {
+        for (let i = 0; i < ids.length; i += BATCH) {
+          const chunk = ids.slice(i, i + BATCH);
+          statusEl.textContent = `Menghapus ${i + 1}–${Math.min(i + BATCH, ids.length)} dari ${ids.length}...`;
+          const { error } = await db.from("transactions").delete().eq("user_id", currentUser.id).in("id", chunk);
+          if (error) throw error;
+          deleted += chunk.length;
+        }
+        statusEl.textContent = `✓ Berhasil menghapus ${deleted} transaksi arsip.`;
+        statusEl.className = "text-[10px] text-center text-emerald-400";
+        showToast(`${deleted} arsip Nov 2026 dihapus`);
+        await loadTransactions();
+      } catch (err) {
+        statusEl.textContent = `Gagal menghapus di item ke-${deleted + 1}: ${err.message}`;
+        statusEl.className = "text-[10px] text-center text-rose-400";
+      } finally {
         updateBcaImportBtnState();
       }
     };
