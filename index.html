@@ -271,6 +271,22 @@
           </span>
         </div>
 
+        <!-- Navigator Siklus / Bulan Lalu -->
+        <div class="flex items-center justify-between gap-2 bg-zinc-950/70 border border-white/5 rounded-xl p-1 text-[11px]">
+          <button type="button" onclick="shiftAttCycle(-1)"
+            class="px-2.5 py-1 rounded-lg hover:bg-white/5 text-zinc-300 font-medium active:scale-95 transition">
+            ‹ Sebelumnya
+          </button>
+          <button type="button" onclick="shiftAttCycle(0, true)" id="att-cycle-badge"
+            class="px-2.5 py-1 rounded-lg text-amber-400 font-semibold">
+            Siklus Ini
+          </button>
+          <button type="button" onclick="shiftAttCycle(1)" id="att-cycle-next-btn"
+            class="px-2.5 py-1 rounded-lg hover:bg-white/5 text-zinc-300 font-medium active:scale-95 transition">
+            Berikutnya ›
+          </button>
+        </div>
+
         <div class="flex items-end justify-between">
           <p id="prorata-salary-display" class="text-2xl font-bold text-emerald-400 tabular-nums">Rp 0</p>
           <div class="text-right">
@@ -324,6 +340,18 @@
           <span class="text-zinc-500">Info: Telat &gt;10:30: <strong id="sum-late" class="text-amber-400">0×</strong> • Libur nasional tetap dibayar</span>
           <span id="payday-countdown" class="text-zinc-400 font-medium">Gajian tgl 25</span>
         </div>
+      </div>
+
+      <!-- Rekap Gaji & Absensi per Siklus (Termasuk Bulan Lalu) -->
+      <div class="card rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-semibold text-zinc-200">Rekap Gaji per Siklus</p>
+            <p class="text-[10px] text-zinc-500">Ketuk salah satu periode untuk melihat detail absennya</p>
+          </div>
+          <span class="text-[10px] text-zinc-500">Cut-off tgl 21</span>
+        </div>
+        <div id="monthly-salary-recap" class="space-y-2"></div>
       </div>
 
       <!-- Filter Riwayat Absensi -->
@@ -553,6 +581,7 @@
     let allTodos = [];
     let currentTxType = "expense";
     let attFilterMode = "cycle";
+    let selectedCycleOffset = 0; // 0 = siklus ini, -1 = bulan lalu, dst.
     let isPrivacyMasked = localStorage.getItem("delive_privacy") === "true";
 
     const fmtRp = (num) => "Rp " + Math.abs(Math.round(Number(num) || 0)).toLocaleString("id-ID");
@@ -574,21 +603,80 @@
       return todayISO();
     }
 
-    // Hitung rentang siklus cut-off tanggal 21 (misal: 21 Nov – 20 Des)
-    function getCycleRange(refDate = new Date()) {
+    // Hitung rentang siklus cut-off tanggal 21 dengan offset bulan (0 = siklus ini, -1 = bulan lalu)
+    function getCycleRange(refDate = new Date(), offsetMonths = 0) {
       const y = refDate.getFullYear();
       const m = refDate.getMonth();
       const day = refDate.getDate();
       let start, end;
       if (day >= CUTOFF_DAY) {
-        start = new Date(y, m, CUTOFF_DAY);
-        end = new Date(y, m + 1, CUTOFF_DAY - 1);
+        start = new Date(y, m + offsetMonths, CUTOFF_DAY);
+        end = new Date(y, m + offsetMonths + 1, CUTOFF_DAY - 1);
       } else {
-        start = new Date(y, m - 1, CUTOFF_DAY);
-        end = new Date(y, m, CUTOFF_DAY - 1);
+        start = new Date(y, m + offsetMonths - 1, CUTOFF_DAY);
+        end = new Date(y, m + offsetMonths, CUTOFF_DAY - 1);
       }
       return { start, end, startISO: toISO(start), endISO: toISO(end) };
     }
+
+    function getCycleOffsetForDateISO(isoDate) {
+      const cur = getCycleRange(new Date(), 0);
+      const [y, m, d] = isoDate.split("-").map(Number);
+      const targetCycle = getCycleRange(new Date(y, m - 1, d), 0);
+      return (targetCycle.start.getFullYear() - cur.start.getFullYear()) * 12 +
+             (targetCycle.start.getMonth() - cur.start.getMonth());
+    }
+
+    function computeCycleStats(cycle) {
+      const totalWeekdays = countWeekdaysInRange(cycle.start, cycle.end);
+      const cycleAtt = allAttendance.filter((a) => a.date >= cycle.startISO && a.date <= cycle.endISO);
+
+      let cHadir = 0, cWfh = 0, cIzin = 0, cSakit = 0, cLate = 0, cHoliday = 0;
+      const recordedDates = new Set();
+
+      cycleAtt.forEach((a) => {
+        recordedDates.add(a.date);
+        if (a.status === "Hadir") {
+          cHadir++;
+          if (isLateArrival(a.clock_in)) cLate++;
+        } else if (a.status === "WFH") {
+          cWfh++;
+        } else if (a.status === "Libur Nasional") {
+          cHoliday++;
+        } else if (a.status === "Izin") {
+          cIzin++;
+        } else if (a.status === "Sakit") {
+          cSakit++;
+        }
+      });
+
+      PUBLIC_HOLIDAYS.forEach((hDate) => {
+        if (hDate >= cycle.startISO && hDate <= cycle.endISO && !recordedDates.has(hDate)) {
+          const [y, m, d] = hDate.split("-").map(Number);
+          const dow = new Date(y, m - 1, d).getDay();
+          if (dow !== 0 && dow !== 6) cHoliday++;
+        }
+      });
+
+      const paidDays = cHadir + cWfh + cHoliday;
+      const estSalary = Math.min(MAX_MONTHLY_SALARY, paidDays * DAILY_SALARY_RATE);
+      const label = `${cycle.start.toLocaleDateString("id-ID", { day: "numeric", month: "short" })} – ${cycle.end.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}`;
+      return { cycle, cycleAtt, totalWeekdays, cHadir, cWfh, cIzin, cSakit, cLate, cHoliday, paidDays, estSalary, label };
+    }
+
+    window.shiftAttCycle = (delta, reset = false) => {
+      if (reset) selectedCycleOffset = 0;
+      else selectedCycleOffset = Math.min(0, selectedCycleOffset + delta);
+      attFilterMode = "cycle";
+      setAttFilter("cycle");
+    };
+
+    window.selectCycleOffset = (offset) => {
+      selectedCycleOffset = offset;
+      attFilterMode = "cycle";
+      setAttFilter("cycle");
+      document.getElementById("prorata-period-label")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
 
     function countWeekdaysInRange(start, end) {
       let count = 0;
@@ -654,6 +742,7 @@
         const el = document.getElementById(id);
         if (el) el.classList.toggle("masked-blur", isPrivacyMasked);
       });
+      document.querySelectorAll(".recap-salary-val").forEach((el) => el.classList.toggle("masked-blur", isPrivacyMasked));
       document.getElementById("toggle-privacy-btn").textContent = isPrivacyMasked ? "🙈" : "👁️";
     }
     document.getElementById("toggle-privacy-btn").addEventListener("click", () => {
@@ -1153,45 +1242,22 @@
         subEl.classList.add("hidden");
       }
 
-      // Hitung siklus cut-off tanggal 21
-      const cycle = getCycleRange();
-      const totalWeekdays = countWeekdaysInRange(cycle.start, cycle.end);
-      const cycleLabel = `${cycle.start.toLocaleDateString("id-ID", { day: "numeric", month: "short" })} – ${cycle.end.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}`;
-      document.getElementById("prorata-period-label").textContent = `Siklus: ${cycleLabel}`;
-
-      const cycleAtt = allAttendance.filter((a) => a.date >= cycle.startISO && a.date <= cycle.endISO);
-
-      let cHadir = 0, cWfh = 0, cIzin = 0, cSakit = 0, cLate = 0, cHoliday = 0;
-      const recordedDates = new Set();
-
-      cycleAtt.forEach((a) => {
-        recordedDates.add(a.date);
-        if (a.status === "Hadir") {
-          cHadir++;
-          if (isLateArrival(a.clock_in)) cLate++;
-        } else if (a.status === "WFH") {
-          cWfh++;
-        } else if (a.status === "Libur Nasional") {
-          cHoliday++;
-        } else if (a.status === "Izin") {
-          cIzin++;
-        } else if (a.status === "Sakit") {
-          cSakit++;
-        }
-      });
-
-      // Tambahkan libur nasional resmi di rentang siklus yang belum tercatat manual
-      PUBLIC_HOLIDAYS.forEach((hDate) => {
-        if (hDate >= cycle.startISO && hDate <= cycle.endISO && !recordedDates.has(hDate)) {
-          const [y, m, d] = hDate.split("-").map(Number);
-          const dow = new Date(y, m - 1, d).getDay();
-          if (dow !== 0 && dow !== 6) cHoliday++;
-        }
-      });
-
-      const paidDays = cHadir + cWfh + cHoliday;
-      const estSalary = Math.min(MAX_MONTHLY_SALARY, paidDays * DAILY_SALARY_RATE);
+      // Hitung siklus cut-off tanggal 21 sesuai selectedCycleOffset
+      const cycle = getCycleRange(new Date(), selectedCycleOffset);
+      const stats = computeCycleStats(cycle);
+      const { cycleAtt, totalWeekdays, cHadir, cWfh, cIzin, cSakit, cLate, cHoliday, paidDays, estSalary, label: cycleLabel } = stats;
       const progressPct = totalWeekdays > 0 ? Math.min(100, Math.round((paidDays / totalWeekdays) * 100)) : 0;
+
+      document.getElementById("prorata-period-label").textContent = `Siklus: ${cycleLabel}`;
+      const badgeEl = document.getElementById("att-cycle-badge");
+      if (badgeEl) {
+        badgeEl.textContent = selectedCycleOffset === 0 ? "Siklus Ini" : selectedCycleOffset === -1 ? "Bulan Lalu" : `${Math.abs(selectedCycleOffset)} Bulan Lalu`;
+      }
+      const nextBtn = document.getElementById("att-cycle-next-btn");
+      if (nextBtn) {
+        nextBtn.disabled = selectedCycleOffset >= 0;
+        nextBtn.classList.toggle("opacity-30", selectedCycleOffset >= 0);
+      }
 
       document.getElementById("prorata-salary-display").textContent = fmtRp(estSalary);
       document.getElementById("prorata-days-display").textContent = `${paidDays} hari dibayar`;
@@ -1205,6 +1271,43 @@
       document.getElementById("sum-late").textContent = `${cLate}×`;
       document.getElementById("prorata-save-display").textContent = fmtRp(estSalary * 0.2);
       document.getElementById("prorata-spend-display").textContent = fmtRp(estSalary * 0.8);
+
+      // Render Rekap Gaji per Siklus (selalu sertakan siklus ini & bulan lalu + siklus lama yang ada datanya)
+      const recapEl = document.getElementById("monthly-salary-recap");
+      if (recapEl) {
+        const offsetSet = new Set([0, -1]);
+        allAttendance.forEach((a) => {
+          if (a.date) offsetSet.add(getCycleOffsetForDateISO(a.date));
+        });
+        const sortedOffsets = Array.from(offsetSet).sort((a, b) => b - a);
+        const maskClass = isPrivacyMasked ? "masked-blur" : "";
+
+        recapEl.innerHTML = sortedOffsets.map((off) => {
+          const st = computeCycleStats(getCycleRange(new Date(), off));
+          const isSelected = off === selectedCycleOffset;
+          const titleTag = off === 0 ? "Siklus Ini" : off === -1 ? "Bulan Lalu" : `${Math.abs(off)} Bln Lalu`;
+          return `
+            <button type="button" onclick="selectCycleOffset(${off})"
+              class="w-full text-left rounded-xl px-3.5 py-3 border transition active:scale-[0.99] ${isSelected ? "bg-amber-500/10 border-amber-500/40" : "bg-zinc-950/70 border-white/5 hover:border-white/15"}">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-xs font-semibold text-zinc-100">${escapeHTML(titleTag)}</span>
+                    <span class="text-[10px] text-zinc-400">• ${escapeHTML(st.label)}</span>
+                  </div>
+                  <p class="text-[10px] text-zinc-400 mt-1">
+                    ${st.paidDays} hr dibayar (H:${st.cHadir} W:${st.cWfh} L:${st.cHoliday}) • Izin:${st.cIzin} Sakit:${st.cSakit}
+                  </p>
+                </div>
+                <div class="text-right shrink-0">
+                  <p class="text-xs font-bold text-emerald-400 tabular-nums recap-salary-val ${maskClass}">${fmtRp(st.estSalary)}</p>
+                  <p class="text-[9px] text-zinc-500 mt-0.5">${isSelected ? "Sedang dilihat" : "Lihat detail ›"}</p>
+                </div>
+              </div>
+            </button>
+          `;
+        }).join("");
+      }
 
       // Hitung mundur gajian tgl 25
       const now = new Date();
